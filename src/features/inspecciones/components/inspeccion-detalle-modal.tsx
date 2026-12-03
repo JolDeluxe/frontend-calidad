@@ -70,7 +70,8 @@ export function InspeccionDetalleModal({
     }
   })();
 
-  const esDeptoExterno = item.defDepto.toUpperCase() !== item.departamentoAuditoria.toUpperCase();
+  const lugarDetectado = (item.lugarDeteccion || item.departamentoAuditoria || '').trim();
+  const esDeptoExterno = item.defDepto.toUpperCase() !== lugarDetectado.toUpperCase();
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} className="max-w-lg">
@@ -191,7 +192,7 @@ export function InspeccionDetalleModal({
           <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between text-2xs text-slate-600 gap-2">
             <span className="flex items-center gap-1.5 font-medium text-slate-500">
               <Icon name="sync_alt" size="13px" className="text-slate-400" />
-              <span>Detectado en: <strong className="text-slate-700 uppercase font-semibold">{item.departamentoAuditoria}</strong></span>
+              <span>Detectado en: <strong className="text-slate-700 uppercase font-semibold">{lugarDetectado}</strong></span>
             </span>
             <span className="text-slate-400">|</span>
             <span className="flex items-center gap-1 font-medium text-slate-500">

@@ -39,6 +39,7 @@ import type {
   InspectorActivoItem,
   ModalidadPeriodoRegistro,
   PeriodosDisponiblesResponse,
+  TerminalMultidepartamentoItem,
 } from '../types/registro.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
@@ -89,6 +90,7 @@ export function RegistroPage() {
 
   // Catálogos dinámicos
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
+  const [terminalesMultiDepto, setTerminalesMultiDepto] = useState<TerminalMultidepartamentoItem[]>([]);
   const [inspectores, setInspectores] = useState<InspectorActivoItem[]>([]);
 
   // Modales
@@ -134,7 +136,7 @@ export function RegistroPage() {
     setInputBusqueda(filtros.busqueda || '');
   }, [filtros.busqueda]);
 
-  // Cargar departamentos una sola vez
+  // Cargar departamentos y terminales multidepartamento una sola vez
   useEffect(() => {
     let cancelado = false;
     inspeccionesApi
@@ -145,10 +147,22 @@ export function RegistroPage() {
       .catch((err) => {
         console.error('Error cargando departamentos en registro', err);
       });
+
+    if (puedeCambiarDepto) {
+      inspeccionesApi
+        .getTerminalesMultidepartamento()
+        .then((res) => {
+          if (!cancelado) setTerminalesMultiDepto(res);
+        })
+        .catch((err) => {
+          console.error('Error cargando terminales multidepartamento en registro', err);
+        });
+    }
+
     return () => {
       cancelado = true;
     };
-  }, []);
+  }, [puedeCambiarDepto]);
 
   // Cargar inspectores activos según departamento seleccionado
   useEffect(() => {
@@ -177,10 +191,12 @@ export function RegistroPage() {
   }, [filtros.departamentoId, puedeFiltrarInspector]);
 
   // Consultar periodos disponibles reales en el backend cuando cambian los filtros de contexto
+  const departamentosIdsKey = filtrosUrl.departamentosIds?.join(',') || '';
   const queryPeriodos = useMemo(
     () => construirQueryPeriodosDisponibles(filtrosUrl),
     [
       filtrosUrl.departamentoId,
+      departamentosIdsKey,
       filtrosUrl.lineaTexto,
       filtrosUrl.inspectorId,
       filtrosUrl.busqueda,
@@ -226,6 +242,25 @@ export function RegistroPage() {
     () => departamentos.find((d) => d.id === filtros.departamentoId) || null,
     [departamentos, filtros.departamentoId]
   );
+
+  const terminalMultiDeptoSeleccionada = useMemo(() => {
+    if (!filtros.departamentosIds || filtros.departamentosIds.length === 0) return null;
+    const idsSet = new Set(filtros.departamentosIds);
+    return (
+      terminalesMultiDepto.find(
+        (t) =>
+          t.departamentosIds.length === idsSet.size &&
+          t.departamentosIds.every((id) => idsSet.has(id))
+      ) || null
+    );
+  }, [terminalesMultiDepto, filtros.departamentosIds]);
+
+  const valorSelectDepto = useMemo(() => {
+    if (terminalMultiDeptoSeleccionada) {
+      return `terminal:${terminalMultiDeptoSeleccionada.id}`;
+    }
+    return deptoSeleccionado?.id.toString() || '';
+  }, [terminalMultiDeptoSeleccionada, deptoSeleccionado]);
 
   // La columna de línea solo se muestra si el departamento filtrado tiene más de 1 línea,
   // o si están TODOS los departamentos (vista general) donde algunos departamentos sí tienen líneas
@@ -367,12 +402,27 @@ export function RegistroPage() {
     }));
   };
 
-  const handleDeptoChange = (idStr: string) => {
-    const idNum = idStr ? Number(idStr) : undefined;
+  const handleDeptoChange = (valor: string) => {
+    if (valor.startsWith('terminal:')) {
+      const termId = Number(valor.slice('terminal:'.length));
+      const term = terminalesMultiDepto.find((t) => t.id === termId);
+      if (term) {
+        aplicarNuevosFiltros((prev) => ({
+          ...prev,
+          departamentoId: undefined,
+          departamentosIds: term.departamentosIds,
+          lineaTexto: undefined,
+        }));
+        return;
+      }
+    }
+
+    const idNum = valor ? Number(valor) : undefined;
     const d = departamentos.find((dep) => dep.id === idNum);
     aplicarNuevosFiltros((prev) => ({
       ...prev,
       departamentoId: idNum,
+      departamentosIds: undefined,
       lineaTexto: !d || (d.numeroLineas || 1) <= 1 ? undefined : prev.lineaTexto,
     }));
   };
@@ -433,10 +483,20 @@ export function RegistroPage() {
         ? departamentos.filter((d) => d.id === cfg.filtros.departamentoId)
         : [];
 
-    const departamentoNombre =
-      deptosSeleccionados.length === 0
-        ? 'Todos los Departamentos'
-        : deptosSeleccionados.map((d) => d.nombre).join(', ');
+    const terminalCoincidente =
+      cfg.filtros.departamentosIds && cfg.filtros.departamentosIds.length > 0
+        ? terminalesMultiDepto.find(
+            (t) =>
+              t.departamentosIds.length === cfg.filtros.departamentosIds!.length &&
+              t.departamentosIds.every((id) => cfg.filtros.departamentosIds!.includes(id))
+          )
+        : undefined;
+
+    const departamentoNombre = terminalCoincidente
+      ? terminalCoincidente.nombre
+      : deptosSeleccionados.length === 0
+      ? 'Todos los Departamentos'
+      : deptosSeleccionados.map((d) => d.nombre).join(', ');
 
     const inspectorObj = inspectores.find((i) => i.id === cfg.filtros.inspectorId);
     const periodoNombre = describirPeriodoActivo(cfg.filtros, periodosDisponibles);
@@ -482,18 +542,67 @@ export function RegistroPage() {
       totalInspecciones: totalInspeccionesExport,
     };
 
-    const nombreArchivoBase =
-      deptosSeleccionados.length === 1
-        ? `defectos_${deptosSeleccionados[0].nombre.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
-        : deptosSeleccionados.length > 1
-        ? 'defectos_multidepartamento'
-        : 'defectos_planta_completa';
+    const normalizarSlug = (texto: string) =>
+      texto
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+
+    const alcanceSlug = terminalCoincidente
+      ? normalizarSlug(terminalCoincidente.nombre)
+      : deptosSeleccionados.length === 1
+      ? normalizarSlug(deptosSeleccionados[0].nombre)
+      : deptosSeleccionados.length > 1
+      ? 'multidepartamento'
+      : 'planta_completa';
+
+    const formatearFechaArchivoMx = (fechaIso: string) => {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaIso);
+      return match ? `${match[3]}-${match[2]}-${match[1]}` : fechaIso;
+    };
+
+    const periodoSlug = (() => {
+      const f = cfg.filtros;
+      switch (f.periodo) {
+        case 'hoy':
+          return formatearFechaArchivoMx(hoyIso);
+        case 'dia':
+          return f.dia ? formatearFechaArchivoMx(f.dia) : 'dia';
+        case 'semana': {
+          const sem = f.semana ? `semana-${String(f.semana).padStart(2, '0')}` : 'semana';
+          const anioSem = f.anioIso ?? f.anio;
+          return anioSem ? `${sem}_${anioSem}` : sem;
+        }
+        case 'mes': {
+          if (f.mes && f.anio) {
+            const nombreMes = new Date(Date.UTC(f.anio, f.mes - 1, 1))
+              .toLocaleDateString('es-MX', { month: 'long', timeZone: 'UTC' })
+              .toLowerCase();
+            return `${normalizarSlug(nombreMes)}_${f.anio}`;
+          }
+          return f.anio ? `mes_${f.anio}` : 'mes';
+        }
+        case 'anio':
+          return f.anio ? `${f.anio}` : 'anio';
+        case 'rango':
+          return `del_${f.fechaDesde ? formatearFechaArchivoMx(f.fechaDesde) : 'inicio'}_al_${
+            f.fechaHasta ? formatearFechaArchivoMx(f.fechaHasta) : 'fin'
+          }`;
+        default:
+          return 'reporte';
+      }
+    })();
+
+    const nombreArchivoBase = `defectos_${alcanceSlug}_${periodoSlug}`;
 
     if (cfg.formato === 'excel') {
       const resultado = exportarRegistrosAExcel(
         datosAExportar,
         configReporte,
-        nombreArchivoBase
+        nombreArchivoBase,
+        false
       );
       toast.success(
         `Reporte Excel (.csv) generado: ${resultado.totalDefectos.toLocaleString('es-MX')} registros`
@@ -768,7 +877,7 @@ export function RegistroPage() {
                     diasDisponibles={periodosDisponibles?.dias || []}
                     hoyIso={periodosDisponibles?.rangoTotal.hoy || hoyIso}
                     disabled={!periodosDisponibles || periodosDisponibles.anios.length === 0}
-                    className="w-32"
+                    className="w-auto min-w-[148px]"
                     onSelectDia={(fechaIso, anioSel, mesSel) =>
                       aplicarNuevosFiltros((prev) => ({
                         ...prev,
@@ -860,15 +969,29 @@ export function RegistroPage() {
               )}
               */}
 
-              {/* Selector de Departamento */}
+              {/* Selector de Departamento / Terminal multidepartamento */}
               {puedeCambiarDepto ? (
                 <select
-                  value={deptoSeleccionado?.id.toString() || ''}
+                  value={valorSelectDepto}
                   onChange={(e) => handleDeptoChange(e.target.value)}
                   className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-bold focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer max-w-[120px] sm:max-w-[155px] shrink truncate"
-                  title="Filtrar por departamento"
+                  title={
+                    terminalMultiDeptoSeleccionada
+                      ? `${terminalMultiDeptoSeleccionada.nombre}: ${terminalMultiDeptoSeleccionada.departamentos.map((d) => d.nombre).join(' + ')}`
+                      : 'Filtrar por departamento o terminal multidepartamento'
+                  }
                 >
                   <option value="">Todos los Deptos</option>
+                  {terminalesMultiDepto.length > 0 && (
+                    <>
+                      {terminalesMultiDepto.map((t) => (
+                        <option key={`terminal-${t.id}`} value={`terminal:${t.id}`}>
+                          {t.nombre}
+                        </option>
+                      ))}
+                      <hr className="border-0 border-t border-slate-200/80 my-0.5" />
+                    </>
+                  )}
                   {departamentos.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nombre}
@@ -967,6 +1090,7 @@ export function RegistroPage() {
         onClose={() => setModalExportarAbierto(false)}
         onExportar={handleProcesarExportacion}
         departamentos={departamentos}
+        terminalesMultiDepto={terminalesMultiDepto}
         inspectores={inspectores}
         filtrosActivos={filtros}
         periodosIniciales={periodosDisponibles}

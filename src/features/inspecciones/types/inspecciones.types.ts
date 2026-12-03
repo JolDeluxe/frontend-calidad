@@ -283,3 +283,16 @@ export interface CreateInspeccionPayload {
     notas?: string;
   }>;
 }
+
+export interface TerminalMultidepartamentoItem {
+  id: number;
+  nombre: string;
+  departamentosIds: number[];
+  departamentos: Array<{
+    id: number;
+    codigo: string;
+    nombre: string;
+    numeroLineas: number;
+    esPrincipal: boolean;
+  }>;
+}

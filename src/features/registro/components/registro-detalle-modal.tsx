@@ -97,7 +97,7 @@ export function RegistroDetalleModal({ isOpen, onClose, item }: RegistroDetalleM
         <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between text-2xs text-slate-600 gap-2">
           <span className="flex items-center gap-1.5 font-medium text-slate-500">
             <Icon name="fact_check" size="13px" className="text-slate-400" />
-            <span>Auditado en: <strong className="text-slate-700 uppercase font-semibold">{item.departamentoAuditoria}</strong></span>
+            <span>Detectado en: <strong className="text-slate-700 uppercase font-semibold">{item.lugarDeteccion || item.departamentoAuditoria}</strong></span>
           </span>
           <span className="text-slate-400">|</span>
           <span className="flex items-center gap-1 font-medium text-slate-500">

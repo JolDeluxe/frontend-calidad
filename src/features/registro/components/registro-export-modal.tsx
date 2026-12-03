@@ -26,6 +26,7 @@ import type {
   InspectorActivoItem,
   ModalidadPeriodoRegistro,
   PeriodosDisponiblesResponse,
+  TerminalMultidepartamentoItem,
 } from '../types/registro.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
@@ -48,6 +49,7 @@ export interface RegistroExportModalProps {
     totalInspecciones?: number;
   } | void>;
   departamentos: Departamento[];
+  terminalesMultiDepto?: TerminalMultidepartamentoItem[];
   inspectores: InspectorActivoItem[];
   filtrosActivos: FiltrosRegistroState;
   periodosIniciales?: PeriodosDisponiblesResponse | null;
@@ -62,6 +64,7 @@ export function RegistroExportModal({
   onClose,
   onExportar,
   departamentos,
+  terminalesMultiDepto = [],
   inspectores: _inspectores,
   filtrosActivos,
   periodosIniciales = null,
@@ -82,6 +85,8 @@ export function RegistroExportModal({
     totalInspecciones: number;
   } | null>(null);
   const [dropdownDeptosAbierto, setDropdownDeptosAbierto] = useState(false);
+  const [terminalesSeleccionadasIds, setTerminalesSeleccionadasIds] = useState<number[]>([]);
+  const [deptosIndividualesIds, setDeptosIndividualesIds] = useState<number[]>([]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const dropdownDeptosRef = useRef<HTMLDivElement>(null);
@@ -115,8 +120,30 @@ export function RegistroExportModal({
       setProgreso(null);
       setConfirmarPdfVolumenAlto(false);
       setVolumenDetectadoServidor(null);
+
+      if (filtrosActivos.departamentosIds && filtrosActivos.departamentosIds.length > 0) {
+        const idsSet = new Set(filtrosActivos.departamentosIds);
+        const termMatch = terminalesMultiDepto.find(
+          (t) =>
+            t.departamentosIds.length === idsSet.size &&
+            t.departamentosIds.every((id) => idsSet.has(id))
+        );
+        if (termMatch) {
+          setTerminalesSeleccionadasIds([termMatch.id]);
+          setDeptosIndividualesIds([]);
+        } else {
+          setTerminalesSeleccionadasIds([]);
+          setDeptosIndividualesIds(filtrosActivos.departamentosIds);
+        }
+      } else if (filtrosActivos.departamentoId) {
+        setTerminalesSeleccionadasIds([]);
+        setDeptosIndividualesIds([filtrosActivos.departamentoId]);
+      } else {
+        setTerminalesSeleccionadasIds([]);
+        setDeptosIndividualesIds([]);
+      }
     }
-  }, [isOpen, filtrosActivos, periodosIniciales]);
+  }, [isOpen, filtrosActivos, periodosIniciales, terminalesMultiDepto]);
 
   // Consultar periodos disponibles cuando cambian los selectores en el modal
   const queryPeriodos = useMemo(
@@ -191,17 +218,28 @@ export function RegistroExportModal({
   }, [departamentos, filtros.departamentoId, filtros.departamentosIds]);
 
   const textoTriggerDeptos = useMemo(() => {
-    if (deptosSeleccionados.length === 0 || deptosSeleccionados.length === departamentos.length) {
+    const etiquetasTerminales = terminalesMultiDepto
+      .filter((t) => terminalesSeleccionadasIds.includes(t.id))
+      .map((t) => t.nombre);
+    const etiquetasDeptos = departamentos
+      .filter((d) => deptosIndividualesIds.includes(d.id))
+      .map((d) => d.nombre);
+    const etiquetas = [...etiquetasTerminales, ...etiquetasDeptos];
+
+    if (etiquetas.length === 0 || deptosSeleccionados.length === departamentos.length) {
       return 'Todos los departamentos';
     }
-    if (deptosSeleccionados.length === 1) {
-      return deptosSeleccionados[0].nombre;
+    if (etiquetas.length <= 2) {
+      return etiquetas.join(', ');
     }
-    if (deptosSeleccionados.length === 2) {
-      return `${deptosSeleccionados[0].nombre}, ${deptosSeleccionados[1].nombre}`;
-    }
-    return `${deptosSeleccionados.length} departamentos seleccionados`;
-  }, [deptosSeleccionados, departamentos.length]);
+    return `${etiquetas.length} seleccionados`;
+  }, [
+    terminalesMultiDepto,
+    terminalesSeleccionadasIds,
+    departamentos,
+    deptosIndividualesIds,
+    deptosSeleccionados.length,
+  ]);
 
   // Departamentos base para evaluar si aplican múltiples líneas
   const deptosParaLineas = useMemo(() => {
@@ -300,39 +338,44 @@ export function RegistroExportModal({
     );
   };
 
+  const aplicarSeleccionAlcance = (nuevasTerminalesIds: number[], nuevosDeptosIds: number[]) => {
+    setTerminalesSeleccionadasIds(nuevasTerminalesIds);
+    setDeptosIndividualesIds(nuevosDeptosIds);
+
+    const idsDesdeTerminales = terminalesMultiDepto
+      .filter((t) => nuevasTerminalesIds.includes(t.id))
+      .flatMap((t) => t.departamentosIds);
+    const todosIds = Array.from(new Set([...idsDesdeTerminales, ...nuevosDeptosIds]));
+
+    const nuevoDeptoId = todosIds.length === 1 ? todosIds[0] : undefined;
+    const dep = nuevoDeptoId ? departamentos.find((d) => d.id === nuevoDeptoId) : null;
+
+    setFiltros((prev) => ({
+      ...prev,
+      departamentoId: nuevoDeptoId,
+      departamentosIds: todosIds.length > 0 ? todosIds : undefined,
+      lineaTexto: !dep || (dep.numeroLineas || 1) <= 1 ? undefined : prev.lineaTexto,
+    }));
+  };
+
   const handleToggleDepto = (idNum: number) => {
-    setFiltros((prev) => {
-      const idsActuales =
-        prev.departamentosIds && prev.departamentosIds.length > 0
-          ? [...prev.departamentosIds]
-          : prev.departamentoId
-          ? [prev.departamentoId]
-          : [];
-
-      const existe = idsActuales.includes(idNum);
-      const nuevosIds = existe
-        ? idsActuales.filter((id) => id !== idNum)
-        : [...idsActuales, idNum];
-
-      const nuevoDeptoId = nuevosIds.length === 1 ? nuevosIds[0] : undefined;
-      const dep = nuevoDeptoId ? departamentos.find((d) => d.id === nuevoDeptoId) : null;
-
-      return {
-        ...prev,
-        departamentoId: nuevoDeptoId,
-        departamentosIds: nuevosIds.length > 0 ? nuevosIds : undefined,
-        lineaTexto: !dep || (dep.numeroLineas || 1) <= 1 ? undefined : prev.lineaTexto,
-      };
-    });
+    const existe = deptosIndividualesIds.includes(idNum);
+    const nuevosDeptosIds = existe
+      ? deptosIndividualesIds.filter((id) => id !== idNum)
+      : [...deptosIndividualesIds, idNum];
+    aplicarSeleccionAlcance(terminalesSeleccionadasIds, nuevosDeptosIds);
   };
 
   const handleSeleccionarTodosDeptos = () => {
-    setFiltros((prev) => ({
-      ...prev,
-      departamentoId: undefined,
-      departamentosIds: undefined,
-      lineaTexto: undefined,
-    }));
+    aplicarSeleccionAlcance([], []);
+  };
+
+  const handleToggleTerminalMultiDepto = (terminal: TerminalMultidepartamentoItem) => {
+    const existe = terminalesSeleccionadasIds.includes(terminal.id);
+    const nuevasTerminalesIds = existe
+      ? terminalesSeleccionadasIds.filter((id) => id !== terminal.id)
+      : [...terminalesSeleccionadasIds, terminal.id];
+    aplicarSeleccionAlcance(nuevasTerminalesIds, deptosIndividualesIds);
   };
 
   const handleCloseSeguro = () => {
@@ -799,10 +842,43 @@ export function RegistroExportModal({
 
                   <div className="my-1 border-t border-slate-100" />
 
-                  {/* Lista de Departamentos (Solo nombres limpios, sin códigos) */}
+                  {/* Lista de Terminales Multidepartamento + Departamentos */}
                   <div className="max-h-56 overflow-y-auto space-y-0.5 pr-0.5">
+                    {terminalesMultiDepto.length > 0 && (
+                      <>
+                        {terminalesMultiDepto.map((t) => {
+                          const isSelected = terminalesSeleccionadasIds.includes(t.id);
+                          return (
+                            <button
+                              key={`terminal-${t.id}`}
+                              type="button"
+                              onClick={() => handleToggleTerminalMultiDepto(t)}
+                              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer text-left ${
+                                isSelected
+                                  ? 'bg-marca-primario/5 text-slate-900 font-bold'
+                                  : 'text-slate-700 hover:bg-slate-50 font-medium'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div
+                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                                    isSelected
+                                      ? 'bg-marca-primario border-marca-primario text-white'
+                                      : 'border-slate-300 bg-white hover:border-slate-400'
+                                  }`}
+                                >
+                                  {isSelected && <Icon name="check" size="13px" className="stroke-[3]" />}
+                                </div>
+                                <span className="truncate">{t.nombre}</span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                        <div className="my-1 border-t border-slate-100" />
+                      </>
+                    )}
                     {departamentos.map((d) => {
-                      const isSelected = deptosSeleccionados.some((sel) => sel.id === d.id);
+                      const isSelected = deptosIndividualesIds.includes(d.id);
                       return (
                         <button
                           key={d.id}

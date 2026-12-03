@@ -121,24 +121,21 @@ export function construirBloquesCsvExportacion(
 ): string[] {
   const filasUnicas = deduplicarFilasExportacion(items);
 
-  // Contrato invariable de 16 columnas para exportación CSV (las filas de departamentos mono-línea llevan Línea = "")
   const headers = [
     'No',
-    'Departamento Auditado',
-    'Departamento Responsable',
+    'Detectado en',
+    'Departamento',
     'Fecha',
     'Lista',
     'Lote',
     'Línea',
     'Modelo',
-    'Descripción Lote',
-    'Clave Defecto',
-    'Nombre Defecto',
+    'Descripción',
+    'Clave',
+    'Defecto',
     'Clasificación',
-    'Pares Defectuosos',
+    'PRS',
     'Inspector',
-    'Lugar de Detección',
-    'Nomenclatura',
   ];
 
   const chunks: string[] = [
@@ -148,14 +145,11 @@ export function construirBloquesCsvExportacion(
   for (let i = 0; i < filasUnicas.length; i += chunkSize) {
     const slice = filasUnicas.slice(i, i + chunkSize);
     const lineas = slice.map((item, idx) => {
-      const lugarDeteccion = (item.lugarDeteccion || item.departamentoAuditoria || '').trim();
-      const nomenclatura =
-        item.nomenclatura ||
-        `DEFECTO DE ${(item.defDepto || '').trim().toUpperCase()} ENCONTRADO EN ${lugarDeteccion.toUpperCase()}`;
+      const detectadoEn = (item.lugarDeteccion || item.departamentoAuditoria || '').trim();
 
       const rowValues = [
         i + idx + 1,
-        escaparCsv(item.departamentoAuditoria),
+        escaparCsv(detectadoEn),
         escaparCsv(item.defDepto),
         escaparCsv(formatearFechaReporte(item.fecha)),
         escaparCsv(item.lista),
@@ -168,8 +162,6 @@ export function construirBloquesCsvExportacion(
         escaparCsv(item.clasificacion),
         item.paresDefectuosos,
         escaparCsv(item.usuario),
-        escaparCsv(lugarDeteccion),
-        escaparCsv(nomenclatura),
       ];
       return rowValues.join(',');
     });
@@ -186,7 +178,8 @@ export function construirBloquesCsvExportacion(
 export function exportarRegistrosAExcel(
   items: InspeccionFilaResponse[],
   _filtros?: ExportFiltrosConfig,
-  nombreBase = 'reporte_defectos'
+  nombreBase = 'reporte_defectos',
+  incluirTimestamp = true
 ): ResultadoExportacionReporte {
   const filasUnicas = deduplicarFilasExportacion(items);
   const resumen = calcularResumenExportacion(filasUnicas);
@@ -197,13 +190,21 @@ export function exportarRegistrosAExcel(
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    const timestamp = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Mexico_City',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-    link.setAttribute('download', `${nombreBase}_${timestamp}.csv`);
+    if (incluirTimestamp) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Mexico_City',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const d = parts.find((p) => p.type === 'day')?.value ?? '';
+      const m = parts.find((p) => p.type === 'month')?.value ?? '';
+      const y = parts.find((p) => p.type === 'year')?.value ?? '';
+      const timestamp = d && m && y ? `${d}-${m}-${y}` : '';
+      link.setAttribute('download', timestamp ? `${nombreBase}_${timestamp}.csv` : `${nombreBase}.csv`);
+    } else {
+      link.setAttribute('download', `${nombreBase}.csv`);
+    }
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
