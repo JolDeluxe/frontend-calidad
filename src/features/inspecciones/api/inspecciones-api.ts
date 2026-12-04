@@ -12,6 +12,7 @@ import type {
   GetFilasInspeccionQueryParams,
   GetPeriodosDisponiblesQueryParams,
   LineaOperativa,
+  TerminalCatalogoItem,
   TerminalMultidepartamentoItem,
 } from '../types/inspecciones.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
@@ -164,6 +165,16 @@ export const inspeccionesApi = {
   getTerminalesMultidepartamento: async (): Promise<TerminalMultidepartamentoItem[]> => {
     const res = await httpClient.get<ApiResponse<TerminalMultidepartamentoItem[]>>(
       '/terminals/multidepartamento',
+    );
+    return res.data || [];
+  },
+
+  /**
+   * Obtiene el catálogo completo de terminales activas con sus departamentos asignados.
+   */
+  getTerminalesActivas: async (): Promise<TerminalCatalogoItem[]> => {
+    const res = await httpClient.get<ApiResponse<TerminalCatalogoItem[]>>(
+      '/terminals/catalogo-activas',
     );
     return res.data || [];
   },

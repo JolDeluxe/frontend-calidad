@@ -22,6 +22,7 @@ import { RespaldoOfflineModal } from '../components/respaldo-offline-modal';
 import type {
   InspeccionFilaResponse,
   LineaOperativa,
+  TerminalCatalogoItem,
 } from '../types/inspecciones.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
@@ -29,49 +30,17 @@ const ROLES_CON_CAMBIO_DEPTO = ['SUPER_ADMIN', 'ADMIN', 'COORD'];
 const TOAST_SYNC_PENDIENTE_ID = 'toast-sync-pendiente';
 const CACHE_FILAS_KEY_PREFIX = 'mbc_inspecciones_filas_cache_v1_';
 
-function leerCacheFilasServidor(deptoId?: number, verEliminados?: boolean): InspeccionFilaResponse[] {
+function leerCacheFilasServidor(scopeId?: number | string, verEliminados?: boolean): InspeccionFilaResponse[] {
   if (typeof window === 'undefined') return [];
+  if (scopeId === undefined || scopeId === '') return [];
   try {
     const sufijo = verEliminados ? 'del' : 'act';
-
-    // 1. Intentar con la clave específica del departamento si se indicó
-    if (deptoId) {
-      const key = `${CACHE_FILAS_KEY_PREFIX}${deptoId}_${sufijo}`;
-      const raw = window.localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
+    const key = `${CACHE_FILAS_KEY_PREFIX}${scopeId}_${sufijo}`;
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
     }
-
-    // 2. Intentar con la clave global de respaldo
-    const keyGlobal = `${CACHE_FILAS_KEY_PREFIX}global_${sufijo}`;
-    const rawGlobal = window.localStorage.getItem(keyGlobal);
-    if (rawGlobal) {
-      const parsedGlobal = JSON.parse(rawGlobal);
-      if (Array.isArray(parsedGlobal) && parsedGlobal.length > 0) return parsedGlobal;
-    }
-
-    // 3. Intentar con el departamento por defecto de piso (MONTADO id 6)
-    const keyMontado = `${CACHE_FILAS_KEY_PREFIX}6_${sufijo}`;
-    const rawMontado = window.localStorage.getItem(keyMontado);
-    if (rawMontado) {
-      const parsedMontado = JSON.parse(rawMontado);
-      if (Array.isArray(parsedMontado) && parsedMontado.length > 0) return parsedMontado;
-    }
-
-    // 4. Buscar cualquier clave disponible en localStorage que coincida con el sufijo
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (k && k.startsWith(CACHE_FILAS_KEY_PREFIX) && k.endsWith(`_${sufijo}`)) {
-        const val = window.localStorage.getItem(k);
-        if (val) {
-          const p = JSON.parse(val);
-          if (Array.isArray(p) && p.length > 0) return p;
-        }
-      }
-    }
-
     return [];
   } catch {
     return [];
@@ -80,19 +49,16 @@ function leerCacheFilasServidor(deptoId?: number, verEliminados?: boolean): Insp
 
 function guardarCacheFilasServidor(
   items: InspeccionFilaResponse[],
-  deptoId?: number,
+  scopeId?: number | string,
   verEliminados?: boolean,
 ): void {
   if (typeof window === 'undefined') return;
+  if (scopeId === undefined || scopeId === '') return;
   try {
     const sufijo = verEliminados ? 'del' : 'act';
-    const key = `${CACHE_FILAS_KEY_PREFIX}${deptoId ?? 'global'}_${sufijo}`;
+    const key = `${CACHE_FILAS_KEY_PREFIX}${scopeId}_${sufijo}`;
     const payload = JSON.stringify(items.slice(0, 120));
     window.localStorage.setItem(key, payload);
-    // Guardar también copia en clave global para perfiles administrativos sin terminal fija
-    if (deptoId) {
-      window.localStorage.setItem(`${CACHE_FILAS_KEY_PREFIX}global_${sufijo}`, payload);
-    }
   } catch {
     // Ignorar errores de cuota
   }
@@ -199,6 +165,7 @@ export function InspeccionesPage() {
   const mesParam = searchParams.get('mes') || (periodo === 'todos' ? (fechaActual.getMonth() + 1).toString() : '');
   const anioParam = searchParams.get('anio') || (periodo === 'todos' ? fechaActual.getFullYear().toString() : '');
   const deptoParam = searchParams.get('depto') || '';
+  const terminalParam = searchParams.get('terminal') || '';
   const verEliminados = searchParams.get('eliminados') === 'true' && puedeEliminar;
 
   const [inputBusqueda, setInputBusqueda] = useState(busquedaParam);
@@ -216,6 +183,8 @@ export function InspeccionesPage() {
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
   const [lineas, setLineas] = useState<LineaOperativa[]>([]);
   const [deptoAuditor, setDeptoAuditor] = useState<Departamento | null>(null);
+  const [terminalesActivas, setTerminalesActivas] = useState<TerminalCatalogoItem[]>([]);
+  const [terminalSeleccionada, setTerminalSeleccionada] = useState<TerminalCatalogoItem | null>(null);
 
   // Modales
   const [modalCapturaAbierto, setModalCapturaAbierto] = useState(false);
@@ -226,6 +195,7 @@ export function InspeccionesPage() {
   const [mostrarBotonArriba, setMostrarBotonArriba] = useState(false);
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   // Detectar scroll para mostrar el botón de regresar arriba
   useEffect(() => {
@@ -333,13 +303,17 @@ export function InspeccionesPage() {
       }
 
       try {
-        const [deptosRes, lineasRes] = await Promise.all([
+        const [deptosRes, lineasRes, terminalesRes] = await Promise.all([
           inspeccionesApi.getDepartamentos(),
           inspeccionesApi.getLineas(),
+          puedeCambiarDepto
+            ? inspeccionesApi.getTerminalesActivas().catch(() => [] as TerminalCatalogoItem[])
+            : Promise.resolve([] as TerminalCatalogoItem[]),
         ]);
         if (!cancelado) {
           setDepartamentos(deptosRes);
           setLineas(lineasRes);
+          setTerminalesActivas(terminalesRes);
 
           try {
             localStorage.setItem('mbc_cache_departamentos_v1', JSON.stringify(deptosRes));
@@ -348,7 +322,26 @@ export function InspeccionesPage() {
 
           // Si el usuario tiene departamento asignado o está en una terminal física vinculada
           const userDeptos = (user as any)?.departamentos || [];
-          if (deptoParam) {
+          if (puedeCambiarDepto && !esInspector && terminalesRes.length > 0) {
+            let termElegida: TerminalCatalogoItem | undefined;
+            if (terminalParam) {
+              termElegida = terminalesRes.find((t) => t.id === Number(terminalParam));
+            } else if (deptoParam) {
+              termElegida =
+                terminalesRes.find((t) => t.departamentoPrincipalId === Number(deptoParam)) ||
+                terminalesRes.find((t) => t.departamentosIds.includes(Number(deptoParam)));
+            }
+            if (!termElegida) {
+              termElegida =
+                terminalesRes.find((t) => t.departamentos.some((d) => d.codigo === 'MONTADO')) ||
+                terminalesRes[0];
+            }
+            if (termElegida) {
+              setTerminalSeleccionada(termElegida);
+              const enc = deptosRes.find((d) => d.id === termElegida!.departamentoPrincipalId);
+              if (enc) setDeptoAuditor(enc);
+            }
+          } else if (deptoParam) {
             const enc = deptosRes.find((d) => d.id === Number(deptoParam));
             if (enc) setDeptoAuditor(enc);
           } else if (esInspector && terminalEstado === 'vinculada' && terminal) {
@@ -376,11 +369,12 @@ export function InspeccionesPage() {
     return () => {
       cancelado = true;
     };
-  }, [user, deptoParam, terminal, isOfflineMode, terminalOffline, terminalEstado, esInspector]);
+  }, [user, deptoParam, terminalParam, terminal, isOfflineMode, terminalOffline, terminalEstado, esInspector, puedeCambiarDepto]);
 
   // Consultar filas de inspección (combinando MySQL + capturas locales en cola de IndexedDB)
   const cargarRegistros = useCallback(
     async (pageTarget = 1, append = false, options?: { skipServerIfUnreachable?: boolean }) => {
+      const reqSeq = ++requestSeqRef.current;
       if (append) {
         setCargandoMas(true);
       } else {
@@ -388,20 +382,24 @@ export function InspeccionesPage() {
       }
 
       const perfilLocal = terminal ?? (await terminalStorage.getProfileFromIdb());
+      const terminalFiltroId =
+        terminalEstado === 'vinculada' && terminal
+          ? terminal.id
+          : terminalSeleccionada?.id;
       const deptoFiltroId = deptoAuditor?.id ?? perfilLocal?.departamentoId;
+      const cacheScopeId = terminalFiltroId ? `term_${terminalFiltroId}` : deptoFiltroId;
 
       if (!append) {
-        const persisted = leerCacheFilasServidor(deptoFiltroId, verEliminados);
-        if (persisted.length > 0) {
-          cachedServerItemsRef.current = persisted;
-        }
+        cachedServerItemsRef.current = leerCacheFilasServidor(cacheScopeId, verEliminados);
       }
 
       const filasLocales = await inspeccionesOfflineService.obtenerFilasEnColaLocal({
+        terminalId: terminalFiltroId,
         departamentoAuditoriaId: deptoFiltroId,
         busqueda: busquedaParam || undefined,
         soloEliminados: verEliminados,
       });
+      if (reqSeq !== requestSeqRef.current) return;
 
       const sinConexionActiva =
         (typeof navigator !== 'undefined' && navigator.onLine === false) ||
@@ -428,13 +426,16 @@ export function InspeccionesPage() {
         const resp = await inspeccionesApi.getFilasInspeccion({
           periodo,
           busqueda: busquedaParam || undefined,
-          departamentoAuditoriaId: deptoFiltroId,
+          ...(terminalFiltroId
+            ? { terminalId: terminalFiltroId }
+            : { departamentoAuditoriaId: deptoFiltroId }),
           mes: mesParam ? Number(mesParam) : undefined,
           anio: anioParam ? Number(anioParam) : undefined,
           soloEliminados: verEliminados,
           page: pageTarget,
           limit: periodo === 'ultimos' ? 30 : 100,
         });
+        if (reqSeq !== requestSeqRef.current) return;
 
         setErrorConsulta(null);
         setMostrandoDatosLocales(filasLocales.length > 0);
@@ -449,7 +450,7 @@ export function InspeccionesPage() {
         } else {
           cachedServerItemsRef.current = resp.items;
           if (!busquedaParam) {
-            guardarCacheFilasServidor(resp.items, deptoFiltroId, verEliminados);
+            guardarCacheFilasServidor(resp.items, cacheScopeId, verEliminados);
           }
           const combinadas = reconciliarFilasLocalesYServidor(filasLocales, resp.items);
           setItems(combinadas);
@@ -458,6 +459,7 @@ export function InspeccionesPage() {
         setPage(pageTarget);
         setTotalPages(resp.totalPages || 1);
       } catch (err: any) {
+        if (reqSeq !== requestSeqRef.current) return;
         const es401 = err instanceof ApiError && err.statusCode === 401;
         const esErrorNegocio =
           err instanceof ApiError && err.statusCode >= 400 && err.statusCode < 500 && !es401;
@@ -493,15 +495,19 @@ export function InspeccionesPage() {
           setMostrandoDatosLocales(true);
         }
       } finally {
-        setIsLoading(false);
-        setCargandoMas(false);
+        if (reqSeq === requestSeqRef.current) {
+          setIsLoading(false);
+          setCargandoMas(false);
+        }
       }
     },
     [
       periodo,
       busquedaParam,
       deptoAuditor,
+      terminalSeleccionada,
       terminal,
+      terminalEstado,
       mesParam,
       anioParam,
       verEliminados,
@@ -653,6 +659,20 @@ export function InspeccionesPage() {
     }
   };
 
+  const handleTerminalChange = (id: number) => {
+    if (!puedeCambiarDepto) return;
+    const term = terminalesActivas.find((t) => t.id === id);
+    if (term) {
+      setTerminalSeleccionada(term);
+      const deptoPrincipal = departamentos.find((d) => d.id === term.departamentoPrincipalId) || null;
+      setDeptoAuditor(deptoPrincipal);
+      const nuevos = new URLSearchParams(searchParams);
+      nuevos.set('terminal', term.id.toString());
+      nuevos.delete('depto');
+      setSearchParams(nuevos, { replace: true });
+    }
+  };
+
   const handleAbrirCancelar = (item: InspeccionFilaResponse) => {
     setItemACancelar(item);
     setModalCancelarAbierto(true);
@@ -698,8 +718,8 @@ export function InspeccionesPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-3">
-      {/* VISTA CUANDO LA TERMINAL FUE DESVINCULADA EN SERVIDOR PERO TIENE COLA PENDIENTE */}
-      {terminalEstado === 'desvinculada_con_cola' ? (
+      {/* VISTA CUANDO LA TERMINAL DEL INSPECTOR FUE DESVINCULADA EN SERVIDOR PERO TIENE COLA PENDIENTE */}
+      {esInspector && terminalEstado === 'desvinculada_con_cola' ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-12 bg-white rounded-2xl border-2 border-amber-300 shadow-sm text-center my-auto min-h-[460px]">
           <div className="h-20 w-20 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mb-6 shadow-xs">
             <Icon name="warning" size="40px" />
@@ -918,22 +938,29 @@ export function InspeccionesPage() {
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
                 {terminalEstado === 'vinculada' && terminal
                   ? terminal.lugarDeteccion || terminal.departamentoNombre
+                  : terminalSeleccionada
+                  ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
                   : deptoAuditor?.nombre || 'Inspección de Calidad'}
               </h1>
-              {terminalEstado === 'vinculada' &&
-                terminal?.departamentos &&
-                terminal.departamentos.length > 1 && (
+              {(() => {
+                const deptosEstacion =
+                  terminalEstado === 'vinculada' && terminal?.departamentos
+                    ? terminal.departamentos
+                    : terminalSeleccionada?.departamentos;
+                if (!deptosEstacion || deptosEstacion.length <= 1) return null;
+                return (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {terminal.departamentos.map((d) => (
+                    {deptosEstacion.map((d) => (
                       <span
-                        key={d.departamentoId}
+                        key={'departamentoId' in d ? d.departamentoId : d.id}
                         className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-brand-primary/10 text-brand-primary border border-brand-primary/20"
                       >
                         {d.nombre}
                       </span>
                     ))}
                   </div>
-                )}
+                );
+              })()}
             </div>
 
             <div className="flex items-center gap-2">
@@ -976,7 +1003,11 @@ export function InspeccionesPage() {
         errorConsulta={errorConsulta}
         mostrandoDatosLocales={mostrandoDatosLocales}
         mostrarColumnaLinea={
-          deptoAuditor
+          terminalEstado === 'vinculada' && terminal?.departamentos && terminal.departamentos.length > 0
+            ? terminal.departamentos.some((d) => (d.numeroLineas ?? 1) > 1)
+            : terminalSeleccionada
+            ? terminalSeleccionada.departamentos.some((d) => (d.numeroLineas ?? 1) > 1)
+            : deptoAuditor
             ? (deptoAuditor.numeroLineas ?? 1) > 1
             : departamentos.some((d) => (d.numeroLineas ?? 1) > 1)
         }
@@ -1103,9 +1134,24 @@ export function InspeccionesPage() {
               )}
             </div>
 
-            {/* Lado derecho: Selector de Departamento y Papelera */}
+            {/* Lado derecho: Selector de Terminal / Estación y Papelera */}
             <div className="flex items-center gap-1 shrink-0 flex-nowrap ml-auto">
-              {puedeCambiarDepto && (
+              {puedeCambiarDepto && terminalesActivas.length > 0 ? (
+                <select
+                  value={terminalSeleccionada?.id.toString() || ''}
+                  onChange={(e) => handleTerminalChange(Number(e.target.value))}
+                  className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-bold focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer max-w-[140px] sm:max-w-[190px] shrink truncate"
+                  title="Terminal de inspección"
+                >
+                  {terminalesActivas.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.departamentos.length === 1 && t.nombre !== t.lugarDeteccion
+                        ? `${t.nombre} (${t.lugarDeteccion})`
+                        : t.nombre}
+                    </option>
+                  ))}
+                </select>
+              ) : puedeCambiarDepto ? (
                 <select
                   value={deptoAuditor?.id.toString() || ''}
                   onChange={(e) => handleDeptoAuditorChange(Number(e.target.value))}
@@ -1118,7 +1164,7 @@ export function InspeccionesPage() {
                     </option>
                   ))}
                 </select>
-              )}
+              ) : null}
 
               {/* Botón Papelera al final de los filtros (solo con permiso defectos.eliminar) */}
               {puedeEliminar && (

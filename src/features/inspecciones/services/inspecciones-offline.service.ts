@@ -383,6 +383,7 @@ export class InspeccionesOfflineService {
    * locales (`cat_lotes`, `cat_defectos`, `terminal_profile`).
    */
   public async obtenerFilasEnColaLocal(filtros?: {
+    terminalId?: number;
     departamentoAuditoriaId?: number;
     busqueda?: string;
     soloEliminados?: boolean;
@@ -409,7 +410,15 @@ export class InspeccionesOfflineService {
     const termBusqueda = filtros?.busqueda?.trim().toUpperCase() || '';
 
     for (const item of ordenados) {
+      // Capturas offline sin terminalId no se muestran ni se reasignan
+      if (!item.terminalId) {
+        continue;
+      }
+      if (filtros?.terminalId !== undefined && item.terminalId !== filtros.terminalId) {
+        continue;
+      }
       if (
+        filtros?.terminalId === undefined &&
         filtros?.departamentoAuditoriaId &&
         item.departamentoAuditoriaId !== filtros.departamentoAuditoriaId
       ) {
@@ -634,6 +643,8 @@ export class InspeccionesOfflineService {
       const todos = await idbDatabase.getAll<ColaInspeccionStore>('cola_inspecciones');
       const candidatos = todos
         .filter((item) => {
+          // Capturas offline sin terminalId no se sincronizan automáticamente ni se eliminan
+          if (!item.terminalId) return false;
           if (item.estado === 'PENDIENTE') return true;
           if (item.estado === 'SINCRONIZANDO') {
             // Recuperar capturas estancadas en sincronizando (por caída o crash previo)

@@ -296,3 +296,18 @@ export interface TerminalMultidepartamentoItem {
     esPrincipal: boolean;
   }>;
 }
+
+export interface TerminalCatalogoItem {
+  id: number;
+  nombre: string;
+  lugarDeteccion: string;
+  departamentoPrincipalId: number;
+  departamentosIds: number[];
+  departamentos: Array<{
+    id: number;
+    codigo: string;
+    nombre: string;
+    numeroLineas: number;
+    esPrincipal: boolean;
+  }>;
+}
