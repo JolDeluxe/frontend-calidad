@@ -40,6 +40,9 @@ const DefectosPage = lazy(() =>
 const InspeccionesPage = lazy(() =>
   import('@/features/inspecciones/pages/inspecciones-page').then((m) => ({ default: m.InspeccionesPage })),
 );
+const DatosGPage = lazy(() =>
+  import('@/features/datos-g/pages/datos-g-page').then((m) => ({ default: m.DatosGPage })),
+);
 const RegistroPage = lazy(() =>
   import('@/features/registro/pages/registro-page').then((m) => ({ default: m.RegistroPage })),
 );
@@ -141,6 +144,15 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.INSPECCION_CAPTURA,
             element: <Navigate to={ROUTES.INSPECCIONES} replace />,
+          },
+          // Módulo DATOS G — Indicadores Semanales y Acumulados de Juntas
+          {
+            path: ROUTES.DATOS_G,
+            element: (
+              <RequireRole roles={['SUPER_ADMIN']}>
+                {withSuspense(<DatosGPage />)}
+              </RequireRole>
+            ),
           },
           // Módulo de Registro Histórico de Defectos: SUPER_ADMIN, ADMIN, COORD y VISUALIZADOR
           {

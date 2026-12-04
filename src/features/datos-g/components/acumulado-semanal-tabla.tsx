@@ -1,0 +1,411 @@
+import { type ReactNode } from 'react';
+import { Icon } from '@/components/ui/icon';
+import { Tooltip } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils/cn';
+import type { AcumuladoSemanalResponse, CeldaSemanaDepto } from '../types/datos-g.types';
+
+interface AcumuladoSemanalTablaProps {
+  data: AcumuladoSemanalResponse;
+  toolbar?: ReactNode;
+  puedeCapturarProduccion?: boolean;
+  onCapturarProduccion?: () => void;
+}
+
+function formatearPct(valor: number | null): string {
+  if (valor === null || Number.isNaN(valor)) return '';
+  return `${valor.toFixed(2)}%`;
+}
+
+function CeldaPorcentaje({
+  celda,
+  esSemanaObjetivo,
+}: {
+  celda: CeldaSemanaDepto;
+  esSemanaObjetivo: boolean;
+}) {
+  if (celda.inconsistencia === 'PRODUCCION_CERO_CON_DEFECTOS') {
+    return (
+      <Tooltip
+        text={`Producción capturada en 0 con ${celda.paresDefectuosos} pares con defecto`}
+        position="top"
+        triggerClassName="w-full justify-center"
+      >
+        <span className="inline-flex items-center gap-1 font-codigo text-xs font-semibold text-rose-700">
+          <Icon name="error_outline" size="14px" />
+          0 / {celda.paresDefectuosos}
+        </span>
+      </Tooltip>
+    );
+  }
+
+  if (celda.estadoProduccion === 'SIN_CAPTURA') {
+    return null;
+  }
+
+  const superaMeta = celda.cumpleMeta === false;
+  const cumpleMetaConActividad = celda.cumpleMeta === true && celda.paresDefectuosos > 0;
+
+  if (esSemanaObjetivo) {
+    return (
+      <span
+        className={cn(
+          'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-bold tabular-nums',
+          cumpleMetaConActividad && 'text-emerald-700',
+          superaMeta && 'text-rose-700',
+          !cumpleMetaConActividad && !superaMeta && 'text-slate-600',
+        )}
+      >
+        {formatearPct(celda.porcentajeDefecto)}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-medium tabular-nums',
+        superaMeta ? 'text-rose-700' : 'text-slate-700',
+      )}
+    >
+      {formatearPct(celda.porcentajeDefecto)}
+    </span>
+  );
+}
+
+export function AcumuladoSemanalTabla({
+  data,
+  toolbar,
+  puedeCapturarProduccion = false,
+  onCapturarProduccion,
+}: AcumuladoSemanalTablaProps) {
+  const { ventanaCuatroSemanas, departamentos, totales, configuracionMetas } = data;
+
+  return (
+    <div className="bg-white rounded-xl shadow-xs border border-border flex flex-col w-full min-w-0">
+      {toolbar && (
+        <div className="p-2 sm:p-2.5 xl:p-3 border-b border-border/80 bg-white rounded-t-xl">
+          {toolbar}
+        </div>
+      )}
+      <div className="overflow-x-auto custom-scrollbar rounded-b-xl">
+        <table className="w-full text-left border-collapse text-[10px] lg:text-[11px] xl:text-xs">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wide font-semibold text-[10px] xl:text-2xs select-none">
+              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                Departamento
+              </th>
+              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                Producción
+              </th>
+              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                Def. (prs)
+              </th>
+              <th
+                colSpan={ventanaCuatroSemanas.length}
+                className="py-1.5 px-1.5 sm:px-2 xl:px-3 text-center border-b border-r border-border/60"
+              >
+                % Defectos Semanal
+              </th>
+              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                Acum.
+              </th>
+              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                Meta
+              </th>
+              <th
+                colSpan={3}
+                className="py-1.5 px-1.5 sm:px-2 xl:px-3 text-center border-b border-border/60"
+              >
+                Top 3 Defectos (Sem. {data.semanaObjetivo.semanaIso} / Ant. Sem. {data.semanaAnterior.semanaIso} · prs)
+              </th>
+            </tr>
+            <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wide font-semibold text-[10px] xl:text-2xs select-none">
+              {ventanaCuatroSemanas.map((sem) => (
+                <th
+                  key={sem.yearWeek}
+                  className={cn(
+                    'py-1.5 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap',
+                    sem.esSemanaActual && 'bg-marca-primario/10 text-marca-primario font-bold',
+                  )}
+                >
+                  Sem. {sem.semanaIso}
+                </th>
+              ))}
+              <th className="py-1.5 px-1.5 sm:px-2 xl:px-2.5 text-center border-r border-border/50 w-[13%]">
+                #1
+              </th>
+              <th className="py-1.5 px-1.5 sm:px-2 xl:px-2.5 text-center border-r border-border/50 w-[13%]">
+                #2
+              </th>
+              <th className="py-1.5 px-1.5 sm:px-2 xl:px-2.5 text-center w-[13%]">
+                #3
+              </th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-border/70">
+            {departamentos.length === 0 ? (
+              <tr>
+                <td colSpan={8 + ventanaCuatroSemanas.length} className="py-12 text-center text-slate-500 text-sm">
+                  {data.lineaActiva
+                    ? `No hay departamentos asignados o visibles para la línea ${data.lineaActiva.nombre} en esta semana.`
+                    : 'No hay departamentos visibles configurados para esta semana.'}
+                </td>
+              </tr>
+            ) : (
+              departamentos.map((fila) => {
+                const acumCumple = fila.acumulado.cumpleMetaAcumulado;
+                const metaAnualDifiere =
+                  fila.acumulado.metaAcumuladaPonderadaPct !== null &&
+                  fila.metaDefectoPct !== null &&
+                  fila.acumulado.metaAcumuladaPonderadaPct !== fila.metaDefectoPct;
+                const evaluacionAnualIncompleta =
+                  !fila.acumulado.metaAcumuladaCompleta &&
+                  fila.acumulado.semanasSinMetaCount > 0;
+
+                const tooltipAcumParts: string[] = [];
+                if (fila.acumulado.metaAcumuladaPonderadaPct !== null) {
+                  tooltipAcumParts.push(
+                    `Meta anual ponderada: ${fila.acumulado.metaAcumuladaPonderadaPct.toFixed(2)}%`,
+                  );
+                } else if (evaluacionAnualIncompleta) {
+                  tooltipAcumParts.push(
+                    `Evaluación anual incompleta: ${fila.acumulado.semanasSinMetaCount} semana(s) con producción sin meta configurada`,
+                  );
+                }
+                if (metaAnualDifiere) {
+                  tooltipAcumParts.push(
+                    `Difiere de la meta vigente (${fila.metaDefectoPct!.toFixed(2)}%) por cambio de meta en el año`,
+                  );
+                }
+                if (!fila.acumulado.acumuladoCompleto && fila.acumulado.porcentajeAcumulado !== null) {
+                  tooltipAcumParts.push(
+                    `Calculado sobre ${fila.acumulado.semanasCapturadasCount} semana(s) con producción capturada`,
+                  );
+                }
+
+                return (
+                  <tr
+                    key={fila.claveDeptoReporte}
+                    className="hover:bg-slate-50/80 transition-colors"
+                  >
+                    <td className="py-2 px-1.5 sm:px-2 xl:px-3 font-semibold text-slate-900 border-r border-border/40 leading-tight">
+                      {fila.nombre}
+                    </td>
+
+                    <td className="py-2 px-1.5 sm:px-2 xl:px-3 text-left font-codigo border-r border-border/40 whitespace-nowrap tabular-nums">
+                      {fila.estadoProduccionActual === 'SIN_CAPTURA' ? (
+                        puedeCapturarProduccion && onCapturarProduccion ? (
+                          <div className="flex items-center justify-center">
+                            <button
+                              type="button"
+                              onClick={onCapturarProduccion}
+                              title="Capturar producción semanal"
+                              aria-label={`Capturar producción de ${fila.nombre}`}
+                              className="inline-flex items-center justify-center h-6 w-6 rounded-md border border-dashed border-slate-300 text-slate-400 hover:border-marca-primario hover:text-marca-primario hover:bg-marca-primario/5 transition-colors cursor-pointer"
+                            >
+                              <Icon name="add" size="15px" />
+                            </button>
+                          </div>
+                        ) : null
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-800">
+                            {fila.produccionActual?.toLocaleString('es-MX')}
+                          </span>
+                          {puedeCapturarProduccion && onCapturarProduccion && (
+                            <button
+                              type="button"
+                              onClick={onCapturarProduccion}
+                              title="Editar producción semanal"
+                              aria-label={`Editar producción de ${fila.nombre}`}
+                              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-slate-400 hover:text-marca-primario hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                              <Icon name="edit" size="14px" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-2 px-1.5 sm:px-2 xl:px-3 text-right font-codigo border-r border-border/40 whitespace-nowrap tabular-nums">
+                      <span className="font-semibold text-slate-900">
+                        {fila.defectosActual.toLocaleString('es-MX')}
+                      </span>
+                    </td>
+
+                    {fila.cuatroSemanas.map((celda, idx) => {
+                      const esObj = idx === fila.cuatroSemanas.length - 1;
+                      const cumpleObj =
+                        esObj && celda.cumpleMeta === true && celda.paresDefectuosos > 0;
+                      const superaObj = esObj && celda.cumpleMeta === false;
+
+                      return (
+                        <td
+                          key={celda.yearWeek}
+                          className={cn(
+                            'py-2 px-1.5 sm:px-2 xl:px-2.5 text-center border-r border-border/40 whitespace-nowrap',
+                            cumpleObj && 'bg-emerald-50/70',
+                            superaObj && 'bg-rose-50/70',
+                          )}
+                        >
+                          <CeldaPorcentaje celda={celda} esSemanaObjetivo={esObj} />
+                        </td>
+                      );
+                    })}
+
+                    <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/40 whitespace-nowrap tabular-nums">
+                      <div className="inline-flex items-center justify-center gap-0.5">
+                        <span
+                          className={cn(
+                            'font-semibold',
+                            acumCumple === false && 'text-rose-700',
+                            acumCumple === true && 'text-emerald-700',
+                            acumCumple === null && 'text-slate-800',
+                          )}
+                        >
+                          {formatearPct(fila.acumulado.porcentajeAcumulado)}
+                        </span>
+                        {(!fila.acumulado.acumuladoCompleto || evaluacionAnualIncompleta) &&
+                          fila.acumulado.porcentajeAcumulado !== null && (
+                            <Tooltip
+                              text={tooltipAcumParts.join(' • ')}
+                              position="top"
+                              triggerClassName="w-auto"
+                            >
+                              <span className="text-amber-600 font-bold cursor-help">*</span>
+                            </Tooltip>
+                          )}
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/40 whitespace-nowrap tabular-nums text-slate-600">
+                      <div className="flex flex-col items-center leading-tight">
+                        <span>{formatearPct(fila.metaDefectoPct)}</span>
+                        {metaAnualDifiere && (
+                          <span className="text-[10px] text-slate-400">
+                            Anual {formatearPct(fila.acumulado.metaAcumuladaPonderadaPct)}
+                          </span>
+                        )}
+                        {evaluacionAnualIncompleta && (
+                          <span className="text-[10px] text-amber-600">
+                            {fila.acumulado.semanasSinMetaCount} sem. sin meta
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {[0, 1, 2].map((posIdx) => {
+                      const top = fila.topDefectos[posIdx];
+                      return (
+                        <td
+                          key={posIdx}
+                          className={cn(
+                            'py-1.5 px-1.5 sm:px-2 xl:px-2.5 align-top text-[11px] xl:text-xs w-[13%] whitespace-normal break-words',
+                            posIdx < 2 && 'border-r border-border/40',
+                          )}
+                        >
+                          {top ? (
+                            <div>
+                              <p className="font-medium text-slate-800 leading-snug break-words">
+                                {top.nombre}
+                              </p>
+                              <p className="font-codigo text-[11px] xl:text-xs mt-0.5 tabular-nums whitespace-nowrap">
+                                <span className="font-bold text-slate-900">
+                                  {top.paresActual}
+                                </span>
+                                <span className="text-slate-300 mx-1">/</span>
+                                <span className="font-normal text-slate-400">
+                                  {top.paresAnterior}
+                                </span>
+                                <span className="text-[10px] font-normal text-slate-400 ml-1">
+                                  prs
+                                </span>
+                              </p>
+                            </div>
+                          ) : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+
+          {departamentos.length > 0 && (
+            <tfoot>
+              <tr className="border-t-2 border-border bg-slate-100/90 font-bold text-slate-900 text-[10px] lg:text-[11px] xl:text-xs">
+                <td className="py-2 px-1.5 sm:px-2 xl:px-3 uppercase tracking-wide border-r border-border/60">
+                  Total General
+                </td>
+                <td className="py-2 px-1.5 sm:px-2 xl:px-3 text-left font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
+                  {totales.produccionActual !== null
+                    ? totales.produccionActual.toLocaleString('es-MX')
+                    : ''}
+                </td>
+                <td className="py-2 px-1.5 sm:px-2 xl:px-3 text-right font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
+                  {totales.defectosActual.toLocaleString('es-MX')}
+                </td>
+
+                {totales.cuatroSemanas.map((semTot, idx) => {
+                  const esObj = idx === totales.cuatroSemanas.length - 1;
+                  return (
+                    <td
+                      key={semTot.yearWeek}
+                      className={cn(
+                        'py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums',
+                        esObj && 'bg-marca-primario/10',
+                        semTot.cumpleMeta === false && 'text-rose-700',
+                        semTot.cumpleMeta === true && esObj && 'text-emerald-700',
+                        semTot.cumpleMeta === null && esObj && 'text-marca-primario',
+                      )}
+                    >
+                      {formatearPct(semTot.porcentajeDefecto)}
+                    </td>
+                  );
+                })}
+
+                <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
+                  <div className="inline-flex items-center justify-center gap-0.5">
+                    <span
+                      className={cn(
+                        totales.acumulado.cumpleMetaGeneralAcumulado === false && 'text-rose-700',
+                        totales.acumulado.cumpleMetaGeneralAcumulado === true && 'text-emerald-700',
+                      )}
+                    >
+                      {formatearPct(totales.acumulado.porcentajeAcumulado)}
+                    </span>
+                    {!totales.acumulado.metaAcumuladaCompleta &&
+                      totales.acumulado.semanasSinMetaCount > 0 && (
+                        <Tooltip
+                          text={`Evaluación anual incompleta (${totales.acumulado.semanasSinMetaCount} sem. sin meta)`}
+                          position="top"
+                          triggerClassName="w-auto"
+                        >
+                          <span className="text-amber-600 font-bold cursor-help">*</span>
+                        </Tooltip>
+                      )}
+                  </div>
+                </td>
+
+                <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
+                  {totales.metaGeneralPct !== null ? formatearPct(totales.metaGeneralPct) : ''}
+                </td>
+
+                <td colSpan={3} className="py-2 px-1.5 sm:px-2 xl:px-3 text-[10px] xl:text-[11px] font-normal text-slate-500">
+                  {!configuracionMetas.completa
+                    ? 'Asigna meta a todos los departamentos incluidos para calcular la Meta General.'
+                    : !totales.acumulado.metaAcumuladaCompleta &&
+                        totales.acumulado.semanasSinMetaCount > 0
+                      ? `Evaluación anual incompleta (${totales.acumulado.semanasSinMetaCount} sem. con producción sin meta).`
+                      : ''}
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </div>
+  );
+}

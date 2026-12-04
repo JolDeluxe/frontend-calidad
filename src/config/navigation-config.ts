@@ -30,6 +30,21 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR'],
   },
   {
+    id: 'datos-g',
+    name: 'Datos G',
+    icon: 'add_chart',
+    route: '/datos-g',
+    allowedRoles: ['SUPER_ADMIN'],
+  },
+  {
+    id: 'divider-catalogos',
+    name: '',
+    icon: '',
+    route: '',
+    isDivider: true,
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR'],
+  },
+  {
     id: 'defectos',
     name: 'Defectos',
     icon: 'deployed_code_alert',
@@ -70,6 +85,7 @@ export function getNavigationByRole(rolCodigo?: string): NavItem[] {
 export function getRouteTitle(pathname: string): string {
   if (pathname === '/') return 'Inicio';
   if (pathname.startsWith('/inspecciones')) return 'Captura de Defectos';
+  if (pathname.startsWith('/datos-g')) return 'Datos G • Indicadores Semanales';
   if (pathname.startsWith('/registro')) return 'Registro Histórico de Defectos';
   if (pathname.startsWith('/departamentos')) return 'Catálogo de Departamentos';
   if (pathname.startsWith('/defectos')) return 'Catálogo de Defectos';

@@ -38,6 +38,9 @@ export const ROUTES = {
   /** Módulo Operativo de Inspección de Defectos */
   INSPECCIONES: '/inspecciones',
 
+  /** Módulo de Indicadores Semanales y Juntas de Calidad (Reemplazo de Excel DatosG) */
+  DATOS_G: '/datos-g',
+
   /** Módulo de Registro Histórico de Defectos (ADMIN y COORD) */
   REGISTRO: '/registro',
   INSPECCION_CAPTURA: '/inspecciones/captura',
