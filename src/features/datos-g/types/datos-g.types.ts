@@ -200,6 +200,9 @@ export interface AcumuladoSemanalResponse {
       capturaCompleta: boolean;
     }>;
     acumulado: {
+      anioIso: number;
+      desdeSemanaIso: number;
+      hastaSemanaIso: number;
       produccionAcumulada: number;
       defectosConProduccionValida: number;
       defectosSinProduccion: number;

@@ -43,16 +43,18 @@ function CeldaPorcentaje({
   }
 
   const superaMeta = celda.cumpleMeta === false;
-  const cumpleMetaConActividad = celda.cumpleMeta === true && celda.paresDefectuosos > 0;
+  const porcentajeEsCero = celda.porcentajeDefecto === 0;
+  const cumpleMetaConActividad =
+    celda.cumpleMeta === true && celda.paresDefectuosos > 0 && !porcentajeEsCero;
 
   if (esSemanaObjetivo) {
     return (
       <span
         className={cn(
           'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-bold tabular-nums',
-          cumpleMetaConActividad && 'text-emerald-700',
+          cumpleMetaConActividad && 'text-slate-800',
           superaMeta && 'text-rose-700',
-          !cumpleMetaConActividad && !superaMeta && 'text-slate-600',
+          (!cumpleMetaConActividad || porcentajeEsCero) && !superaMeta && 'text-slate-600',
         )}
       >
         {formatearPct(celda.porcentajeDefecto)}
@@ -64,7 +66,7 @@ function CeldaPorcentaje({
     <span
       className={cn(
         'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-medium tabular-nums',
-        superaMeta ? 'text-rose-700' : 'text-slate-700',
+        superaMeta ? 'text-rose-700' : cumpleMetaConActividad ? 'text-emerald-700' : 'text-slate-600',
       )}
     >
       {formatearPct(celda.porcentajeDefecto)}
@@ -107,7 +109,14 @@ export function AcumuladoSemanalTabla({
                 % Defectos Semanal
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
-                Acum.
+                <div className="flex flex-col items-center leading-tight">
+                  <span>Acum.</span>
+                  <span className="normal-case font-medium text-[9px] text-slate-500">
+                    {data.totales.acumulado.hastaSemanaIso === data.semanaObjetivo.maxSemanasAnio
+                      ? `Todo ${data.totales.acumulado.anioIso}`
+                      : `Hasta sem. ${data.totales.acumulado.hastaSemanaIso}`}
+                  </span>
+                </div>
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
                 Límite
@@ -237,8 +246,15 @@ export function AcumuladoSemanalTabla({
                     {fila.cuatroSemanas.map((celda, idx) => {
                       const esObj = idx === fila.cuatroSemanas.length - 1;
                       const cumpleObj =
-                        esObj && celda.cumpleMeta === true && celda.paresDefectuosos > 0;
+                        esObj &&
+                        celda.cumpleMeta === true &&
+                        celda.paresDefectuosos > 0 &&
+                        celda.porcentajeDefecto !== 0;
                       const superaObj = esObj && celda.cumpleMeta === false;
+                      const cumpleSemana =
+                        celda.cumpleMeta === true &&
+                        celda.paresDefectuosos > 0 &&
+                        celda.porcentajeDefecto !== 0;
 
                       return (
                         <td
@@ -249,7 +265,9 @@ export function AcumuladoSemanalTabla({
                             superaObj && 'bg-rose-50/70',
                           )}
                         >
-                          <CeldaPorcentaje celda={celda} esSemanaObjetivo={esObj} />
+                          <span className={cn(cumpleSemana && !esObj && 'text-emerald-700')}>
+                            <CeldaPorcentaje celda={celda} esSemanaObjetivo={esObj} />
+                          </span>
                         </td>
                       );
                     })}
@@ -260,8 +278,9 @@ export function AcumuladoSemanalTabla({
                           className={cn(
                             'font-semibold',
                             acumCumple === false && 'text-rose-700',
-                            acumCumple === true && 'text-emerald-700',
-                            acumCumple === null && 'text-slate-800',
+                            acumCumple === true && fila.acumulado.porcentajeAcumulado !== 0 && 'text-emerald-700',
+                            (acumCumple === null || fila.acumulado.porcentajeAcumulado === 0) &&
+                              'text-slate-600',
                           )}
                         >
                           {formatearPct(fila.acumulado.porcentajeAcumulado)}
@@ -350,14 +369,18 @@ export function AcumuladoSemanalTabla({
 
                 {totales.cuatroSemanas.map((semTot, idx) => {
                   const esObj = idx === totales.cuatroSemanas.length - 1;
+                  const semanaCumple = semTot.cumpleMeta === true && semTot.porcentajeDefecto !== 0;
                   return (
                     <td
                       key={semTot.yearWeek}
                       className={cn(
                         'py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums',
-                        esObj && 'bg-marca-primario/10',
+                        esObj && (semanaCumple ? 'bg-emerald-50/70' : 'bg-marca-primario/10'),
                         semTot.cumpleMeta === false && 'text-rose-700',
-                        semTot.cumpleMeta === true && esObj && 'text-emerald-700',
+                        semTot.cumpleMeta === true &&
+                          semTot.porcentajeDefecto !== 0 &&
+                          (esObj ? 'bg-emerald-50/70 text-slate-800' : 'text-emerald-700'),
+                        esObj && semTot.porcentajeDefecto === 0 && 'text-slate-600',
                         semTot.cumpleMeta === null && esObj && 'text-marca-primario',
                       )}
                     >
@@ -371,7 +394,10 @@ export function AcumuladoSemanalTabla({
                     <span
                       className={cn(
                         totales.acumulado.cumpleMetaGeneralAcumulado === false && 'text-rose-700',
-                        totales.acumulado.cumpleMetaGeneralAcumulado === true && 'text-emerald-700',
+                        totales.acumulado.cumpleMetaGeneralAcumulado === true &&
+                          totales.acumulado.porcentajeAcumulado !== 0 &&
+                          'text-emerald-700',
+                        totales.acumulado.porcentajeAcumulado === 0 && 'text-slate-600',
                       )}
                     >
                       {formatearPct(totales.acumulado.porcentajeAcumulado)}
