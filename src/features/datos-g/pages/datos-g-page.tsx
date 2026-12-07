@@ -126,7 +126,7 @@ export function DatosGPage() {
       <div className="bg-white rounded-xl border border-rose-200 p-8 text-center space-y-3 shadow-xs">
         <Icon name="error" size="32px" className="text-rose-600 mx-auto" />
         <h3 className="text-base font-bold text-slate-900">
-          Error al consultar métricas semanales
+          No se pudieron cargar los datos de la semana.
         </h3>
         <p className="text-xs text-slate-600 max-w-md mx-auto">{error}</p>
         <div className="flex justify-center gap-2 pt-2">
@@ -147,7 +147,6 @@ export function DatosGPage() {
     semanaObjetivo,
     capacidades,
     totales,
-    configuracionMetas,
   } = data;
 
   const mostrarBotonCaptura = capacidades.puedeCapturarProduccion;
@@ -177,22 +176,8 @@ export function DatosGPage() {
   const lineaActivaId =
     data.lineaActiva?.id ?? lineaIdSeleccionada ?? lineasTabs[0]?.id;
 
-  const avisosCortos: string[] = [];
-  if (totales.departamentosIncluidosCount > 0) {
-    if (!configuracionMetas.completa) {
-      avisosCortos.push(
-        `Falta meta en ${configuracionMetas.departamentosSinMeta.length} depto(s)`,
-      );
-    }
-    if (!totales.capturaSemanaActualCompleta) {
-      avisosCortos.push(
-        `Producción capturada en ${totales.departamentosConCapturaActualCount} de ${totales.departamentosIncluidosCount} deptos`,
-      );
-    }
-    if (!totales.acumulado.acumuladoCompleto) {
-      avisosCortos.push('Acumulado calculado solo sobre semanas con producción');
-    }
-  }
+  const mostrarAvisoCaptura =
+    totales.departamentosIncluidosCount > 0 && !totales.capturaSemanaActualCompleta;
 
   const periodoDescripcion = `${semanaObjetivo.label.replace(/\s*\(SEMANA \d+\)/i, '')} (${semanaObjetivo.anioIso})`;
 
@@ -207,6 +192,13 @@ export function DatosGPage() {
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario">
             Semana {semanaObjetivo.semanaIso}
           </span>
+          {mostrarAvisoCaptura && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+              <Icon name="warning" size="14px" className="text-amber-600" />
+              Producción capturada en {totales.departamentosConCapturaActualCount} de{' '}
+              {totales.departamentosIncluidosCount} deptos
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 text-xs text-slate-600">
@@ -340,8 +332,8 @@ export function DatosGPage() {
                 <button
                   type="button"
                   onClick={() => setModalConfigOpen(true)}
-                  title="Metas y orden"
-                  aria-label="Metas y orden"
+                  title="Configurar departamentos"
+                  aria-label="Configurar departamentos"
                   className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer transition-colors"
                 >
                   <Icon name="settings" size="18px" />
@@ -351,18 +343,6 @@ export function DatosGPage() {
           </div>
         }
       />
-
-      {/* Pie discreto */}
-      {avisosCortos.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 px-1 text-xs text-slate-500">
-          {avisosCortos.map((aviso, i) => (
-            <span key={i} className="inline-flex items-center gap-1">
-              <Icon name="info" size="14px" className="text-slate-400" />
-              {aviso}
-            </span>
-          ))}
-        </div>
-      )}
 
       {/* Modales */}
       <CapturaProduccionModal

@@ -78,7 +78,7 @@ export function AcumuladoSemanalTabla({
   puedeCapturarProduccion = false,
   onCapturarProduccion,
 }: AcumuladoSemanalTablaProps) {
-  const { ventanaCuatroSemanas, departamentos, totales, configuracionMetas } = data;
+  const { ventanaCuatroSemanas, departamentos, totales } = data;
 
   return (
     <div className="bg-white rounded-xl shadow-xs border border-border flex flex-col w-full min-w-0">
@@ -110,7 +110,7 @@ export function AcumuladoSemanalTabla({
                 Acum.
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
-                Meta
+                Límite
               </th>
               <th
                 colSpan={3}
@@ -166,16 +166,16 @@ export function AcumuladoSemanalTabla({
                 const tooltipAcumParts: string[] = [];
                 if (fila.acumulado.metaAcumuladaPonderadaPct !== null) {
                   tooltipAcumParts.push(
-                    `Meta anual ponderada: ${fila.acumulado.metaAcumuladaPonderadaPct.toFixed(2)}%`,
+                    `Límite anual: ${fila.acumulado.metaAcumuladaPonderadaPct.toFixed(2)}%`,
                   );
                 } else if (evaluacionAnualIncompleta) {
                   tooltipAcumParts.push(
-                    `Evaluación anual incompleta: ${fila.acumulado.semanasSinMetaCount} semana(s) con producción sin meta configurada`,
+                    `Faltan datos del límite en ${fila.acumulado.semanasSinMetaCount} semana(s) con producción`,
                   );
                 }
                 if (metaAnualDifiere) {
                   tooltipAcumParts.push(
-                    `Difiere de la meta vigente (${fila.metaDefectoPct!.toFixed(2)}%) por cambio de meta en el año`,
+                    `El límite vigente es ${fila.metaDefectoPct!.toFixed(2)}% porque cambió durante el año`,
                   );
                 }
                 if (!fila.acumulado.acumuladoCompleto && fila.acumulado.porcentajeAcumulado !== null) {
@@ -284,12 +284,12 @@ export function AcumuladoSemanalTabla({
                         <span>{formatearPct(fila.metaDefectoPct)}</span>
                         {metaAnualDifiere && (
                           <span className="text-[10px] text-slate-400">
-                            Anual {formatearPct(fila.acumulado.metaAcumuladaPonderadaPct)}
+                            Límite anual {formatearPct(fila.acumulado.metaAcumuladaPonderadaPct)}
                           </span>
                         )}
                         {evaluacionAnualIncompleta && (
                           <span className="text-[10px] text-amber-600">
-                            {fila.acumulado.semanasSinMetaCount} sem. sin meta
+                            {fila.acumulado.semanasSinMetaCount} sem. sin límite
                           </span>
                         )}
                       </div>
@@ -379,7 +379,7 @@ export function AcumuladoSemanalTabla({
                     {!totales.acumulado.metaAcumuladaCompleta &&
                       totales.acumulado.semanasSinMetaCount > 0 && (
                         <Tooltip
-                          text={`Evaluación anual incompleta (${totales.acumulado.semanasSinMetaCount} sem. sin meta)`}
+                          text={`Falta configurar el límite de defectos en ${totales.acumulado.semanasSinMetaCount} semana(s) con producción`}
                           position="top"
                           triggerClassName="w-auto"
                         >
@@ -394,12 +394,10 @@ export function AcumuladoSemanalTabla({
                 </td>
 
                 <td colSpan={3} className="py-2 px-1.5 sm:px-2 xl:px-3 text-[10px] xl:text-[11px] font-normal text-slate-500">
-                  {!configuracionMetas.completa
-                    ? 'Asigna meta a todos los departamentos incluidos para calcular la Meta General.'
-                    : !totales.acumulado.metaAcumuladaCompleta &&
-                        totales.acumulado.semanasSinMetaCount > 0
-                      ? `Evaluación anual incompleta (${totales.acumulado.semanasSinMetaCount} sem. con producción sin meta).`
-                      : ''}
+                  {!totales.acumulado.metaAcumuladaCompleta &&
+                  totales.acumulado.semanasSinMetaCount > 0
+                    ? `Falta configurar el límite de defectos para ${totales.acumulado.semanasSinMetaCount} semana(s) con producción.`
+                    : ''}
                 </td>
               </tr>
             </tfoot>

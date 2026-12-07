@@ -85,7 +85,7 @@ export function ConfiguracionMetricasModal({
       setErrorLocal(
         err instanceof ApiError
           ? err.message
-          : 'No se pudo cargar la configuración de métricas.',
+          : 'No se pudo cargar la configuración.',
       );
     } finally {
       setCargando(false);
@@ -147,13 +147,13 @@ export function ConfiguracionMetricasModal({
     for (const f of filas) {
       const metaTrim = f.metaTexto.trim();
       if (f.incluirEnReporte && metaTrim === '') {
-        setErrorLocal(`Asigna una meta porcentual a "${f.nombre}".`);
+        setErrorLocal(`Indica el límite de defectos para "${f.nombre}".`);
         return false;
       }
       if (metaTrim !== '') {
         const metaNum = Number(metaTrim);
         if (Number.isNaN(metaNum) || metaNum < 0 || metaNum > 100) {
-          setErrorLocal(`La meta de "${f.nombre}" debe estar entre 0 y 100.`);
+          setErrorLocal(`El límite de defectos para "${f.nombre}" debe estar entre 0 y 100%.`);
           return false;
         }
       }
@@ -210,7 +210,7 @@ export function ConfiguracionMetricasModal({
         ...(esHistorica ? { permitirCorreccionHistorica: true } : {}),
         configuraciones,
       });
-      toast.success(`Metas guardadas para todo el año ${anioDestino}.`);
+      toast.success(`Configuración guardada para todo el año ${anioDestino}.`);
       setConfirmOpen(false);
       onSaved();
       onClose();
@@ -236,7 +236,7 @@ export function ConfiguracionMetricasModal({
   return (
     <>
       <Modal isOpen={isOpen} onClose={onClose} size="3xl">
-        <ModalHeader title="Metas y Orden del Reporte" onClose={onClose} />
+        <ModalHeader title="Departamentos del reporte" onClose={onClose} />
 
         <ModalBody className="space-y-4">
           {/* Pestañas alargadas */}
@@ -283,7 +283,7 @@ export function ConfiguracionMetricasModal({
                     <th className="py-2.5 px-2 w-10" aria-label="Reordenar" />
                     <th className="py-2.5 px-3 text-center w-20">Visible</th>
                     <th className="py-2.5 px-3">Departamento</th>
-                    <th className="py-2.5 px-4 text-right w-40">Meta (%)</th>
+                    <th className="py-2.5 px-4 text-right w-40">Límite de defectos (%)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -415,7 +415,7 @@ export function ConfiguracionMetricasModal({
                           <thead>
                             <tr className="bg-slate-50 border-y border-border text-[11px] uppercase text-text-secondary font-semibold">
                               <th className="py-2 px-3">Departamento</th>
-                              <th className="py-2 px-3 text-right">Meta Anual</th>
+                              <th className="py-2 px-3 text-right">Límite anual</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/70">
@@ -462,13 +462,13 @@ export function ConfiguracionMetricasModal({
       {/* Mini-modal de confirmación anual */}
       <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} size="sm">
         <ModalHeader
-          title="Guardar metas anuales"
+          title="Guardar cambios"
           onClose={() => setConfirmOpen(false)}
         />
         <ModalBody className="space-y-3 text-xs text-slate-700">
           <p className="text-slate-600">
-            Selecciona el año al que aplicarán estas metas. Los años anteriores conservarán sus
-            metas sin cambios.
+            Selecciona el año en que se aplicarán estos cambios. La configuración de años anteriores
+            se conservará.
           </p>
 
           <div className="flex items-center gap-2.5 pt-1">
