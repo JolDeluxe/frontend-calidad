@@ -119,7 +119,7 @@ export function AcumuladoSemanalTabla({
                 </div>
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
-                Límite
+                <span className="whitespace-nowrap">Meta %</span>
               </th>
               <th
                 colSpan={3}
@@ -175,16 +175,16 @@ export function AcumuladoSemanalTabla({
                 const tooltipAcumParts: string[] = [];
                 if (fila.acumulado.metaAcumuladaPonderadaPct !== null) {
                   tooltipAcumParts.push(
-                    `Límite anual: ${fila.acumulado.metaAcumuladaPonderadaPct.toFixed(2)}%`,
+                    `Meta anual: ${fila.acumulado.metaAcumuladaPonderadaPct.toFixed(2)}%`,
                   );
                 } else if (evaluacionAnualIncompleta) {
                   tooltipAcumParts.push(
-                    `Faltan datos del límite en ${fila.acumulado.semanasSinMetaCount} semana(s) con producción`,
+                    `Falta definir la meta en ${fila.acumulado.semanasSinMetaCount} semana(s) con producción`,
                   );
                 }
                 if (metaAnualDifiere) {
                   tooltipAcumParts.push(
-                    `El límite vigente es ${fila.metaDefectoPct!.toFixed(2)}% porque cambió durante el año`,
+                    `La meta vigente es ${fila.metaDefectoPct!.toFixed(2)}% porque cambió durante el año`,
                   );
                 }
                 if (!fila.acumulado.acumuladoCompleto && fila.acumulado.porcentajeAcumulado !== null) {
@@ -303,12 +303,12 @@ export function AcumuladoSemanalTabla({
                         <span>{formatearPct(fila.metaDefectoPct)}</span>
                         {metaAnualDifiere && (
                           <span className="text-[10px] text-slate-400">
-                            Límite anual {formatearPct(fila.acumulado.metaAcumuladaPonderadaPct)}
+                            Meta anual {formatearPct(fila.acumulado.metaAcumuladaPonderadaPct)}
                           </span>
                         )}
                         {evaluacionAnualIncompleta && (
                           <span className="text-[10px] text-amber-600">
-                            {fila.acumulado.semanasSinMetaCount} sem. sin límite
+                            {fila.acumulado.semanasSinMetaCount} sem. sin meta
                           </span>
                         )}
                       </div>
@@ -316,6 +316,7 @@ export function AcumuladoSemanalTabla({
 
                     {[0, 1, 2].map((posIdx) => {
                       const top = fila.topDefectos[posIdx];
+                      const cambioPares = top ? top.paresActual - top.paresAnterior : 0;
                       return (
                         <td
                           key={posIdx}
@@ -330,6 +331,23 @@ export function AcumuladoSemanalTabla({
                                 {top.nombre}
                               </p>
                               <p className="font-codigo text-[11px] xl:text-xs mt-0.5 tabular-nums whitespace-nowrap">
+                                {cambioPares !== 0 && (
+                                  <Tooltip
+                                    text={
+                                      cambioPares > 0
+                                        ? `Subió ${cambioPares} prs. Es desfavorable: hubo más pares con este defecto.`
+                                        : `Bajó ${Math.abs(cambioPares)} prs. Es favorable: hubo menos pares con este defecto.`
+                                    }
+                                    position="top"
+                                    triggerClassName="inline-flex align-middle mr-1"
+                                  >
+                                    <Icon
+                                      name={cambioPares > 0 ? 'arrow_upward' : 'arrow_downward'}
+                                      size="11px"
+                                      className={cambioPares > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                                    />
+                                  </Tooltip>
+                                )}
                                 <span className="font-bold text-slate-900">
                                   {top.paresActual}
                                 </span>
@@ -405,7 +423,7 @@ export function AcumuladoSemanalTabla({
                     {!totales.acumulado.metaAcumuladaCompleta &&
                       totales.acumulado.semanasSinMetaCount > 0 && (
                         <Tooltip
-                          text={`Falta configurar el límite de defectos en ${totales.acumulado.semanasSinMetaCount} semana(s) con producción`}
+                          text={`Falta definir la meta de defectos en ${totales.acumulado.semanasSinMetaCount} semana(s) con producción`}
                           position="top"
                           triggerClassName="w-auto"
                         >
@@ -422,7 +440,7 @@ export function AcumuladoSemanalTabla({
                 <td colSpan={3} className="py-2 px-1.5 sm:px-2 xl:px-3 text-[10px] xl:text-[11px] font-normal text-slate-500">
                   {!totales.acumulado.metaAcumuladaCompleta &&
                   totales.acumulado.semanasSinMetaCount > 0
-                    ? `Falta configurar el límite de defectos para ${totales.acumulado.semanasSinMetaCount} semana(s) con producción.`
+                    ? `Falta definir la meta de defectos para ${totales.acumulado.semanasSinMetaCount} semana(s) con producción.`
                     : ''}
                 </td>
               </tr>

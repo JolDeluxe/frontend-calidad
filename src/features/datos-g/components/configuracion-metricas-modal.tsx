@@ -147,13 +147,13 @@ export function ConfiguracionMetricasModal({
     for (const f of filas) {
       const metaTrim = f.metaTexto.trim();
       if (f.incluirEnReporte && metaTrim === '') {
-        setErrorLocal(`Indica el límite de defectos para "${f.nombre}".`);
+        setErrorLocal(`Indica la meta de defectos para "${f.nombre}".`);
         return false;
       }
       if (metaTrim !== '') {
         const metaNum = Number(metaTrim);
         if (Number.isNaN(metaNum) || metaNum < 0 || metaNum > 100) {
-          setErrorLocal(`El límite de defectos para "${f.nombre}" debe estar entre 0 y 100%.`);
+          setErrorLocal(`La meta de defectos para "${f.nombre}" debe estar entre 0 y 100%.`);
           return false;
         }
       }
@@ -283,7 +283,7 @@ export function ConfiguracionMetricasModal({
                     <th className="py-2.5 px-2 w-10" aria-label="Reordenar" />
                     <th className="py-2.5 px-3 text-center w-20">Visible</th>
                     <th className="py-2.5 px-3">Departamento</th>
-                    <th className="py-2.5 px-4 text-right w-40">Límite de defectos (%)</th>
+                    <th className="py-2.5 px-4 text-right w-40 whitespace-nowrap">Meta %</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -415,7 +415,7 @@ export function ConfiguracionMetricasModal({
                           <thead>
                             <tr className="bg-slate-50 border-y border-border text-[11px] uppercase text-text-secondary font-semibold">
                               <th className="py-2 px-3">Departamento</th>
-                              <th className="py-2 px-3 text-right">Límite anual</th>
+                              <th className="py-2 px-3 text-right whitespace-nowrap">Meta anual (%)</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/70">
