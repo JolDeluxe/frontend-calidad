@@ -133,11 +133,13 @@ export function AcumuladoSemanalTabla({
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
                 <div className="flex flex-col items-center leading-tight">
                   <span>Acum.</span>
-                  <span className="normal-case font-medium text-[9px] text-slate-500">
-                    {data.totales.acumulado.hastaSemanaIso === data.semanaObjetivo.maxSemanasAnio
-                      ? `Todo ${data.totales.acumulado.anioIso}`
-                      : `Hasta sem. ${data.totales.acumulado.hastaSemanaIso}`}
-                  </span>
+                  {ventanaCuatroSemanas.length > 0 && (
+                    <span className="normal-case font-medium text-[9px] text-slate-500 whitespace-nowrap">
+                      {ventanaCuatroSemanas.length <= 4
+                        ? `Sem. ${ventanaCuatroSemanas.map((s) => s.semanaIso).join(', ')}`
+                        : `Sem. ${ventanaCuatroSemanas[0]!.semanaIso} a ${ventanaCuatroSemanas[ventanaCuatroSemanas.length - 1]!.semanaIso}`}
+                    </span>
+                  )}
                 </div>
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
