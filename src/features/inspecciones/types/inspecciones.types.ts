@@ -105,6 +105,7 @@ export interface GetFilasInspeccionResponse {
   total: number;
   totalDefectos?: number;
   totalInspecciones?: number;
+  totalPares?: number;
   periodo: ModalidadPeriodoInspeccion;
   page: number;
   limit: number;

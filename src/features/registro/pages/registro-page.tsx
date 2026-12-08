@@ -84,6 +84,7 @@ export function RegistroPage() {
   const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
   const [totalItems, setTotalItems] = useState(0);
   const [totalInspecciones, setTotalInspecciones] = useState(0);
+  const [totalPares, setTotalPares] = useState(0);
   const [page, setPage] = useState(1);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [totalPages, setTotalPages] = useState(1);
@@ -309,6 +310,7 @@ export function RegistroPage() {
         setItems([]);
         setTotalItems(0);
         setTotalInspecciones(0);
+        setTotalPares(0);
         setTotalPages(1);
         setIsLoading(false);
         setCargandoMas(false);
@@ -337,6 +339,7 @@ export function RegistroPage() {
         }
         setTotalItems(resp.totalDefectos ?? resp.total ?? 0);
         setTotalInspecciones(resp.totalInspecciones ?? 0);
+        setTotalPares(resp.totalPares ?? 0);
         setPage(pageTarget);
         setTotalPages(resp.totalPages || 1);
       } catch (err: any) {
@@ -348,6 +351,7 @@ export function RegistroPage() {
           setItems([]);
           setTotalItems(0);
           setTotalInspecciones(0);
+          setTotalPares(0);
         }
       } finally {
         setIsLoading(false);
@@ -631,9 +635,9 @@ export function RegistroPage() {
           </h1>
           <span
             className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario"
-            title="Total de registros que cumplen con los filtros"
+            title="Total de registros y pares defectuosos que cumplen con los filtros"
           >
-            {totalItems.toLocaleString('es-MX')} registros
+            {totalItems.toLocaleString('es-MX')} registros · {totalPares.toLocaleString('es-MX')} prs
           </span>
         </div>
 
