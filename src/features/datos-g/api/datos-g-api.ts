@@ -8,11 +8,19 @@ import type {
   ProduccionSemanalDetalleResponse,
 } from '../types/datos-g.types';
 
-function buildSemanaQuery(anioIso?: number, semanaIso?: number, lineaId?: number): string {
+function buildSemanaQuery(
+  anioIso?: number,
+  semanaIso?: number,
+  lineaId?: number,
+  semanasVentana?: number[],
+): string {
   const q = new URLSearchParams();
   if (anioIso !== undefined) q.set('anioIso', String(anioIso));
   if (semanaIso !== undefined) q.set('semanaIso', String(semanaIso));
   if (lineaId !== undefined) q.set('lineaId', String(lineaId));
+  if (semanasVentana && semanasVentana.length > 0) {
+    q.set('semanasVentana', semanasVentana.join(','));
+  }
   const str = q.toString();
   return str ? `?${str}` : '';
 }
@@ -29,9 +37,10 @@ export const datosGApi = {
     anioIso?: number,
     semanaIso?: number,
     lineaId?: number,
+    semanasVentana?: number[],
   ): Promise<AcumuladoSemanalResponse> => {
     const res = await httpClient.get<ApiResponse<AcumuladoSemanalResponse>>(
-      `/datos-g/acumulado-semanal${buildSemanaQuery(anioIso, semanaIso, lineaId)}`,
+      `/datos-g/acumulado-semanal${buildSemanaQuery(anioIso, semanaIso, lineaId, semanasVentana)}`,
     );
     return res.data!;
   },

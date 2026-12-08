@@ -9,6 +9,8 @@ interface AcumuladoSemanalTablaProps {
   toolbar?: ReactNode;
   puedeCapturarProduccion?: boolean;
   onCapturarProduccion?: () => void;
+  onQuitarSemana?: (semanaIso: number) => void;
+  onAgregarSemanaAnterior?: () => void;
 }
 
 function formatearPct(valor: number | null): string {
@@ -79,8 +81,15 @@ export function AcumuladoSemanalTabla({
   toolbar,
   puedeCapturarProduccion = false,
   onCapturarProduccion,
+  onQuitarSemana,
+  onAgregarSemanaAnterior,
 }: AcumuladoSemanalTablaProps) {
-  const { ventanaCuatroSemanas, departamentos, totales } = data;
+  const {
+    ventanaCuatroSemanas,
+    semanasDisponiblesAnteriores = [],
+    departamentos,
+    totales,
+  } = data;
 
   return (
     <div className="bg-white rounded-xl shadow-xs border border-border flex flex-col w-full min-w-0">
@@ -106,7 +115,20 @@ export function AcumuladoSemanalTabla({
                 colSpan={ventanaCuatroSemanas.length}
                 className="py-1.5 px-1.5 sm:px-2 xl:px-3 text-center border-b border-r border-border/60"
               >
-                % Defectos Semanal
+                <div className="inline-flex items-center justify-center gap-1.5">
+                  {semanasDisponiblesAnteriores.length > 0 && onAgregarSemanaAnterior && (
+                    <button
+                      type="button"
+                      onClick={onAgregarSemanaAnterior}
+                      title="Agregar semana anterior"
+                      aria-label="Agregar semana anterior"
+                      className="inline-flex items-center justify-center h-4 w-4 rounded bg-white border border-slate-300 text-slate-600 hover:border-marca-primario hover:text-marca-primario cursor-pointer"
+                    >
+                      <Icon name="add" size="12px" />
+                    </button>
+                  )}
+                  <span>% Defectos Semanal</span>
+                </div>
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
                 <div className="flex flex-col items-center leading-tight">
@@ -137,7 +159,20 @@ export function AcumuladoSemanalTabla({
                     sem.esSemanaActual && 'bg-marca-primario/10 text-marca-primario font-bold',
                   )}
                 >
-                  Sem. {sem.semanaIso}
+                  <div className="inline-flex items-center justify-center gap-1">
+                    <span>Sem. {sem.semanaIso}</span>
+                    {!sem.esSemanaActual && onQuitarSemana && (
+                      <button
+                        type="button"
+                        onClick={() => onQuitarSemana(sem.semanaIso)}
+                        title={`Ocultar Semana ${sem.semanaIso}`}
+                        aria-label={`Ocultar Semana ${sem.semanaIso}`}
+                        className="inline-flex items-center justify-center h-3.5 w-3.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Icon name="close" size="11px" />
+                      </button>
+                    )}
+                  </div>
                 </th>
               ))}
               <th className="py-1.5 px-1.5 sm:px-2 xl:px-2.5 text-center border-r border-border/50 w-[13%]">
@@ -317,6 +352,7 @@ export function AcumuladoSemanalTabla({
                     {[0, 1, 2].map((posIdx) => {
                       const top = fila.topDefectos[posIdx];
                       const cambioPares = top ? top.paresActual - top.paresAnterior : 0;
+                      const superaMetaActual = fila.cumpleMetaActual === false;
                       return (
                         <td
                           key={posIdx}
@@ -326,8 +362,15 @@ export function AcumuladoSemanalTabla({
                           )}
                         >
                           {top ? (
-                            <div>
-                              <p className="font-medium text-slate-800 leading-snug break-words">
+                            <div className={cn(!superaMetaActual && 'opacity-45')}>
+                              <p
+                                className={cn(
+                                  'leading-snug break-words',
+                                  superaMetaActual
+                                    ? 'font-semibold text-slate-900'
+                                    : 'font-normal text-slate-400',
+                                )}
+                              >
                                 {top.nombre}
                               </p>
                               <p className="font-codigo text-[11px] xl:text-xs mt-0.5 tabular-nums whitespace-nowrap">
@@ -344,11 +387,23 @@ export function AcumuladoSemanalTabla({
                                     <Icon
                                       name={cambioPares > 0 ? 'arrow_upward' : 'arrow_downward'}
                                       size="11px"
-                                      className={cambioPares > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                                      className={
+                                        !superaMetaActual
+                                          ? 'text-slate-400'
+                                          : cambioPares > 0
+                                            ? 'text-rose-600'
+                                            : 'text-emerald-600'
+                                      }
                                     />
                                   </Tooltip>
                                 )}
-                                <span className="font-bold text-slate-900">
+                                <span
+                                  className={
+                                    superaMetaActual
+                                      ? 'font-bold text-slate-900'
+                                      : 'font-normal text-slate-400'
+                                  }
+                                >
                                   {top.paresActual}
                                 </span>
                                 <span className="text-slate-300 mx-1">/</span>

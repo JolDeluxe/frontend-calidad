@@ -39,6 +39,7 @@ export function DatosGPage() {
 
   const [modalProduccionOpen, setModalProduccionOpen] = useState(false);
   const [modalConfigOpen, setModalConfigOpen] = useState(false);
+  const [semanasVentana, setSemanasVentana] = useState<number[] | undefined>(undefined);
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);
@@ -50,6 +51,7 @@ export function DatosGPage() {
           anioSeleccionado,
           semanaSeleccionada,
           lineaIdSeleccionada,
+          semanasVentana,
         ),
       ]);
       setContexto(ctxRes);
@@ -63,13 +65,14 @@ export function DatosGPage() {
     } finally {
       setCargando(false);
     }
-  }, [anioSeleccionado, semanaSeleccionada, lineaIdSeleccionada]);
+  }, [anioSeleccionado, semanaSeleccionada, lineaIdSeleccionada, semanasVentana]);
 
   useEffect(() => {
     void cargarDatos();
   }, [cargarDatos]);
 
   const navegarASemana = (anio?: number, semana?: number) => {
+    setSemanasVentana(undefined);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -244,6 +247,17 @@ export function DatosGPage() {
         data={data}
         puedeCapturarProduccion={mostrarBotonCaptura}
         onCapturarProduccion={() => setModalProduccionOpen(true)}
+        onQuitarSemana={(semanaIso) => {
+          const actuales = data.ventanaCuatroSemanas.map((s) => s.semanaIso);
+          setSemanasVentana(actuales.filter((w) => w !== semanaIso));
+        }}
+        onAgregarSemanaAnterior={() => {
+          const disponibles = data.semanasDisponiblesAnteriores || [];
+          const ultimaDisponible = disponibles[disponibles.length - 1];
+          if (ultimaDisponible === undefined) return;
+          const actuales = data.ventanaCuatroSemanas.map((s) => s.semanaIso);
+          setSemanasVentana([ultimaDisponible, ...actuales]);
+        }}
         toolbar={
           <div className="flex flex-wrap items-center justify-between gap-2 w-full select-none">
             {/* Lado izquierdo: Navegación de año y semana */}

@@ -164,6 +164,7 @@ export interface AcumuladoSemanalResponse {
     esSemanaActual: boolean;
     esSemanaAnterior: boolean;
   }>;
+  semanasDisponiblesAnteriores: number[];
   capacidades: CapacidadesDatosG;
   lineaActiva: LineaDatosGItem | null;
   lineasDisponibles: LineaDatosGItem[];
