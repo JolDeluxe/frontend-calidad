@@ -54,7 +54,7 @@ function CeldaPorcentaje({
       <span
         className={cn(
           'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-bold tabular-nums',
-          cumpleMetaConActividad && 'text-slate-800',
+          cumpleMetaConActividad && 'text-emerald-700',
           superaMeta && 'text-rose-700',
           (!cumpleMetaConActividad || porcentajeEsCero) && !superaMeta && 'text-slate-600',
         )}
@@ -68,7 +68,7 @@ function CeldaPorcentaje({
     <span
       className={cn(
         'font-codigo text-[10px] lg:text-[11px] xl:text-xs font-medium tabular-nums',
-        superaMeta ? 'text-rose-700' : cumpleMetaConActividad ? 'text-emerald-700' : 'text-slate-600',
+        superaMeta ? 'text-rose-700' : 'text-slate-800',
       )}
     >
       {formatearPct(celda.porcentajeDefecto)}
@@ -130,18 +130,18 @@ export function AcumuladoSemanalTabla({
                   <span>% Defectos Semanal</span>
                 </div>
               </th>
-              <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
-                <div className="flex flex-col items-center leading-tight">
-                  <span>Acum.</span>
-                  {ventanaCuatroSemanas.length > 0 && (
+              {ventanaCuatroSemanas.length > 1 && (
+                <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
+                  <div className="flex flex-col items-center leading-tight">
+                    <span>Acum.</span>
                     <span className="normal-case font-medium text-[9px] text-slate-500 whitespace-nowrap">
                       {ventanaCuatroSemanas.length <= 4
                         ? `Sem. ${ventanaCuatroSemanas.map((s) => s.semanaIso).join(', ')}`
                         : `Sem. ${ventanaCuatroSemanas[0]!.semanaIso} a ${ventanaCuatroSemanas[ventanaCuatroSemanas.length - 1]!.semanaIso}`}
                     </span>
-                  )}
-                </div>
-              </th>
+                  </div>
+                </th>
+              )}
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
                 <span className="whitespace-nowrap">Meta %</span>
               </th>
@@ -192,7 +192,7 @@ export function AcumuladoSemanalTabla({
           <tbody className="divide-y divide-border/70">
             {departamentos.length === 0 ? (
               <tr>
-                <td colSpan={8 + ventanaCuatroSemanas.length} className="py-12 text-center text-slate-500 text-sm">
+                <td colSpan={(ventanaCuatroSemanas.length > 1 ? 8 : 7) + ventanaCuatroSemanas.length} className="py-12 text-center text-slate-500 text-sm">
                   {data.lineaActiva
                     ? `No hay departamentos asignados o visibles para la línea ${data.lineaActiva.nombre} en esta semana.`
                     : 'No hay departamentos visibles configurados para esta semana.'}
@@ -302,38 +302,40 @@ export function AcumuladoSemanalTabla({
                             superaObj && 'bg-rose-50/70',
                           )}
                         >
-                          <span className={cn(cumpleSemana && !esObj && 'text-emerald-700')}>
+                          <span className={cn(cumpleSemana && 'text-emerald-700')}>
                             <CeldaPorcentaje celda={celda} esSemanaObjetivo={esObj} />
                           </span>
                         </td>
                       );
                     })}
 
-                    <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/40 whitespace-nowrap tabular-nums">
-                      <div className="inline-flex items-center justify-center gap-0.5">
-                        <span
-                          className={cn(
-                            'font-semibold',
-                            acumCumple === false && 'text-rose-700',
-                            acumCumple === true && fila.acumulado.porcentajeAcumulado !== 0 && 'text-emerald-700',
-                            (acumCumple === null || fila.acumulado.porcentajeAcumulado === 0) &&
-                              'text-slate-600',
-                          )}
-                        >
-                          {formatearPct(fila.acumulado.porcentajeAcumulado)}
-                        </span>
-                        {(!fila.acumulado.acumuladoCompleto || evaluacionAnualIncompleta) &&
-                          fila.acumulado.porcentajeAcumulado !== null && (
-                            <Tooltip
-                              text={tooltipAcumParts.join(' • ')}
-                              position="top"
-                              triggerClassName="w-auto"
-                            >
-                              <span className="text-amber-600 font-bold cursor-help">*</span>
-                            </Tooltip>
-                          )}
-                      </div>
-                    </td>
+                    {ventanaCuatroSemanas.length > 1 && (
+                      <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/40 whitespace-nowrap tabular-nums">
+                        <div className="inline-flex items-center justify-center gap-0.5">
+                          <span
+                            className={cn(
+                              'font-semibold',
+                              acumCumple === false && 'text-rose-700',
+                              acumCumple === true && fila.acumulado.porcentajeAcumulado !== 0 && 'text-emerald-700',
+                              (acumCumple === null || fila.acumulado.porcentajeAcumulado === 0) &&
+                                'text-slate-600',
+                            )}
+                          >
+                            {formatearPct(fila.acumulado.porcentajeAcumulado)}
+                          </span>
+                          {(!fila.acumulado.acumuladoCompleto || evaluacionAnualIncompleta) &&
+                            fila.acumulado.porcentajeAcumulado !== null && (
+                              <Tooltip
+                                text={tooltipAcumParts.join(' • ')}
+                                position="top"
+                                triggerClassName="w-auto"
+                              >
+                                <span className="text-amber-600 font-bold cursor-help">*</span>
+                              </Tooltip>
+                            )}
+                        </div>
+                      </td>
+                    )}
 
                     <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/40 whitespace-nowrap tabular-nums text-slate-600">
                       <div className="flex flex-col items-center leading-tight">
@@ -454,7 +456,7 @@ export function AcumuladoSemanalTabla({
                         semTot.cumpleMeta === false && 'text-rose-700',
                         semTot.cumpleMeta === true &&
                           semTot.porcentajeDefecto !== 0 &&
-                          (esObj ? 'bg-emerald-50/70 text-slate-800' : 'text-emerald-700'),
+                          (esObj ? 'bg-emerald-50/70 text-emerald-700' : 'text-slate-800'),
                         esObj && semTot.porcentajeDefecto === 0 && 'text-slate-600',
                         semTot.cumpleMeta === null && esObj && 'text-marca-primario',
                       )}
@@ -464,31 +466,33 @@ export function AcumuladoSemanalTabla({
                   );
                 })}
 
-                <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
-                  <div className="inline-flex items-center justify-center gap-0.5">
-                    <span
-                      className={cn(
-                        totales.acumulado.cumpleMetaGeneralAcumulado === false && 'text-rose-700',
-                        totales.acumulado.cumpleMetaGeneralAcumulado === true &&
-                          totales.acumulado.porcentajeAcumulado !== 0 &&
-                          'text-emerald-700',
-                        totales.acumulado.porcentajeAcumulado === 0 && 'text-slate-600',
-                      )}
-                    >
-                      {formatearPct(totales.acumulado.porcentajeAcumulado)}
-                    </span>
-                    {!totales.acumulado.metaAcumuladaCompleta &&
-                      totales.acumulado.semanasSinMetaCount > 0 && (
-                        <Tooltip
-                          text={`Falta definir la meta de defectos en ${totales.acumulado.semanasSinMetaCount} semana(s) con producción`}
-                          position="top"
-                          triggerClassName="w-auto"
-                        >
-                          <span className="text-amber-600 font-bold cursor-help">*</span>
-                        </Tooltip>
-                      )}
-                  </div>
-                </td>
+                {ventanaCuatroSemanas.length > 1 && (
+                  <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
+                    <div className="inline-flex items-center justify-center gap-0.5">
+                      <span
+                        className={cn(
+                          totales.acumulado.cumpleMetaGeneralAcumulado === false && 'text-rose-700',
+                          totales.acumulado.cumpleMetaGeneralAcumulado === true &&
+                            totales.acumulado.porcentajeAcumulado !== 0 &&
+                            'text-emerald-700',
+                          totales.acumulado.porcentajeAcumulado === 0 && 'text-slate-600',
+                        )}
+                      >
+                        {formatearPct(totales.acumulado.porcentajeAcumulado)}
+                      </span>
+                      {!totales.acumulado.metaAcumuladaCompleta &&
+                        totales.acumulado.semanasSinMetaCount > 0 && (
+                          <Tooltip
+                            text={`Falta definir la meta de defectos en ${totales.acumulado.semanasSinMetaCount} semana(s) con producción`}
+                            position="top"
+                            triggerClassName="w-auto"
+                          >
+                            <span className="text-amber-600 font-bold cursor-help">*</span>
+                          </Tooltip>
+                        )}
+                    </div>
+                  </td>
+                )}
 
                 <td className="py-2 px-1.5 sm:px-2 xl:px-2.5 text-center font-codigo border-r border-border/60 whitespace-nowrap tabular-nums">
                   {totales.metaGeneralPct !== null ? formatearPct(totales.metaGeneralPct) : ''}
