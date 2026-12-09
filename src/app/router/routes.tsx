@@ -46,6 +46,9 @@ const InspeccionesPage = lazy(() =>
 const DatosGPage = lazy(() =>
   import('@/features/datos-g/pages/datos-g-page').then((m) => ({ default: m.DatosGPage })),
 );
+const KpisPage = lazy(() =>
+  import('@/features/kpis/pages/kpis-page').then((m) => ({ default: m.KpisPage })),
+);
 const RegistroPage = lazy(() =>
   import('@/features/registro/pages/registro-page').then((m) => ({ default: m.RegistroPage })),
 );
@@ -154,6 +157,15 @@ export const routes: RouteObject[] = [
             element: (
               <RequireRole roles={['SUPER_ADMIN']}>
                 {withSuspense(<DatosGPage />)}
+              </RequireRole>
+            ),
+          },
+          // Módulo KPIs — Análisis de Defectos por Departamento y Línea
+          {
+            path: ROUTES.KPIS,
+            element: (
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR']}>
+                {withSuspense(<KpisPage />)}
               </RequireRole>
             ),
           },

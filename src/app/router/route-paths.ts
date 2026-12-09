@@ -44,6 +44,9 @@ export const ROUTES = {
   /** Módulo de Indicadores Semanales y Juntas de Calidad (Reemplazo de Excel DatosG) */
   DATOS_G: '/datos-g',
 
+  /** Módulo de KPIs y Análisis de Defectos por Departamento */
+  KPIS: '/kpis',
+
   /** Módulo de Registro Histórico de Defectos (ADMIN y COORD) */
   REGISTRO: '/registro',
   INSPECCION_CAPTURA: '/inspecciones/captura',

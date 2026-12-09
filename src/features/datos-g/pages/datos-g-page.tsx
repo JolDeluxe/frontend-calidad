@@ -331,6 +331,15 @@ export function DatosGPage() {
 
             {/* Lado derecho: Acciones operativas */}
             <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                icon="dashboard"
+                type="button"
+              >
+                Generar junta
+              </Button>
+
               {mostrarBotonCaptura && (
                 <Button
                   variant="primary"

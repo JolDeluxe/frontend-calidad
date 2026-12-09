@@ -1,0 +1,84 @@
+export interface KpiTopDefectoItem {
+  clave: number;
+  defecto: string;
+  clasificacion: string;
+  totalPares: number;
+}
+
+export interface KpiTopDefectoApiladoItem {
+  clave: number;
+  defecto: string;
+  totalPares: number;
+  desglosePorArea: Record<string, number>;
+}
+
+export interface KpiDesgloseCapturaItem {
+  departamentoAuditorId: number;
+  departamentoAuditor: string;
+  cantidad: number;
+  porcentaje: number;
+}
+
+export interface KpiTendenciaPunto {
+  anioIso: number;
+  semanaIso: number;
+  yearWeek: number;
+  defectos: number;
+  produccion: number;
+  porcentaje: number;
+}
+
+export interface KpiFichaDepartamento {
+  fichaId: string;
+  departamentoId: number;
+  codigo: string;
+  nombre: string;
+  lineaCodigo: string | null;
+  esAcabadoPorLinea: boolean;
+  kpis: {
+    semana: number;
+    anio: number;
+    defectosTotales: number;
+    produccionLograda: number;
+    indiceDefectosPct: number;
+    metaDefectoPct: number | null;
+  };
+  desgloseCaptura: KpiDesgloseCapturaItem[];
+  eficienciaInspector: {
+    defectosEnOtrasAreas: number;
+    devoluciones: number;
+    porcentajeEficiencia: number;
+  };
+  topDefectosSemana: KpiTopDefectoItem[];
+  topDefectosApilados: KpiTopDefectoApiladoItem[];
+  tendenciaSemanal: KpiTendenciaPunto[];
+  top10Anual: KpiTopDefectoItem[];
+}
+
+export interface KpisReporteResponse {
+  semana: {
+    anioIso: number;
+    semanaIso: number;
+    yearWeek: number;
+    codigo: string;
+    fechaInicio: string;
+    fechaFin: string;
+    label: string;
+  };
+  ultimaConcluida: {
+    anioIso: number;
+    semanaIso: number;
+    yearWeek: number;
+  };
+  aniosDisponibles: number[];
+  lineasDisponibles: Array<{ id: number; codigo: string; nombre: string }>;
+  departamentosCatalogo: Array<{ id: number; codigo: string; nombre: string }>;
+  resumenPlanta: {
+    defectosTotales: number;
+    produccionTotal: number;
+    indiceGeneralPct: number;
+  };
+  tendenciaGeneralPlanta: KpiTendenciaPunto[];
+  tendenciaCsc: KpiTendenciaPunto[];
+  fichas: KpiFichaDepartamento[];
+}

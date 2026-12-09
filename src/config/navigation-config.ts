@@ -30,6 +30,13 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR'],
   },
   {
+    id: 'kpis',
+    name: 'KPIs',
+    icon: 'analytics',
+    route: '/kpis',
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR'],
+  },
+  {
     id: 'datos-g',
     name: 'Datos G',
     icon: 'add_chart',
@@ -86,6 +93,7 @@ export function getRouteTitle(pathname: string): string {
   if (pathname === '/') return 'Inicio';
   if (pathname.startsWith('/inspecciones')) return 'Captura de Defectos';
   if (pathname.startsWith('/datos-g')) return 'Datos G • Indicadores Semanales';
+  if (pathname.startsWith('/kpis')) return 'KPIs • Análisis de Defectos';
   if (pathname.startsWith('/registro')) return 'Registro Histórico de Defectos';
   if (pathname.startsWith('/departamentos')) return 'Catálogo de Departamentos';
   if (pathname.startsWith('/defectos')) return 'Catálogo de Defectos';
