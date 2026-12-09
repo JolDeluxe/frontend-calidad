@@ -34,9 +34,6 @@ export function UserMenu() {
           <span className="block text-sm font-semibold leading-tight text-marca-primario">
             {user?.nombre || user?.usuario}
           </span>
-          <span className="block text-xs capitalize text-slate-500">
-            {user?.rol?.nombre || user?.rol?.codigo}
-          </span>
         </span>
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-marca-secundario/20 bg-marca-secundario text-sm font-black text-white shadow-sm">
           {initial}
@@ -52,7 +49,6 @@ export function UserMenu() {
         <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-sm border border-slate-200 bg-white shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 sm:hidden">
             <p className="text-sm font-semibold text-marca-primario">{user?.nombre || user?.usuario}</p>
-            <p className="mt-1 truncate text-xs text-slate-500">{user?.rol?.nombre}</p>
           </div>
           <div className="py-1">
             <Button

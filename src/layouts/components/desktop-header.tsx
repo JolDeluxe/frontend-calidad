@@ -61,10 +61,10 @@ export function DesktopHeader() {
             type="button"
             onClick={() => window.location.reload()}
             title="Recargar página"
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+            aria-label="Recargar página"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <Icon name="refresh" size="18px" className="text-slate-500" />
-            <span className="hidden sm:inline">Recargar</span>
           </button>
           <UserMenu />
         </div>
