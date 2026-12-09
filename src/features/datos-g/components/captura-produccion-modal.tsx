@@ -39,6 +39,7 @@ export function CapturaProduccionModal({
   const [semanaSel, setSemanaSel] = useState(semanaIso);
   const [detalle, setDetalle] = useState<ProduccionSemanalDetalleResponse | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
+  const [devoluciones, setDevoluciones] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
@@ -61,11 +62,15 @@ export function CapturaProduccionModal({
         if (cancelado) return;
         setDetalle(res);
         const initial: Record<string, string> = {};
+        const initialDev: Record<string, string> = {};
         for (const d of res.departamentos) {
           initial[d.claveDeptoReporte] =
             d.produccionPares !== null ? String(d.produccionPares) : '';
+          initialDev[d.claveDeptoReporte] =
+            d.devolucionesPares !== null ? String(d.devolucionesPares) : '';
         }
         setValores(initial);
+        setDevoluciones(initialDev);
       } catch (err) {
         if (cancelado) return;
         const msg =
@@ -130,6 +135,20 @@ export function CapturaProduccionModal({
       ...prev,
       [clave]: valor,
     }));
+    if (valor.trim() === '') {
+      setDevoluciones((prev) => ({
+        ...prev,
+        [clave]: '',
+      }));
+    }
+  };
+
+  const actualizarDevolucion = (clave: string, valor: string) => {
+    if (valor !== '' && !/^\d+$/.test(valor)) return;
+    setDevoluciones((prev) => ({
+      ...prev,
+      [clave]: valor,
+    }));
   };
 
   const handleGuardar = async () => {
@@ -138,12 +157,14 @@ export function CapturaProduccionModal({
 
     const registros = deptosVisibles.map((d) => {
       const raw = (valores[d.claveDeptoReporte] ?? '').trim();
+      const rawDev = (devoluciones[d.claveDeptoReporte] ?? '').trim();
       return {
         claveDeptoReporte: d.claveDeptoReporte,
         departamentoId: d.departamentoId,
         departamentoCodigoExterno: d.esExternoSinCatalogo ? d.codigo : null,
         departamentoNombreExterno: d.esExternoSinCatalogo ? d.nombre : null,
         produccionPares: raw === '' ? null : Number(raw),
+        devolucionesPares: raw === '' || rawDev === '' ? null : Number(rawDev),
       };
     });
 
@@ -170,7 +191,7 @@ export function CapturaProduccionModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="2xl">
+    <Modal isOpen={isOpen} onClose={onClose} size="3xl">
       <ModalHeader title="Capturar Producción Semanal" onClose={onClose} />
 
       <ModalBody className="space-y-4">
@@ -265,12 +286,15 @@ export function CapturaProduccionModal({
                   <tr className="bg-app-surface-muted/60 border-b border-border text-xs uppercase text-text-secondary font-semibold">
                     <th className="py-2.5 px-4">Departamento</th>
                     <th className="py-2.5 px-4 text-right">Defectos</th>
-                    <th className="py-2.5 px-4 text-right w-44">Producción (Pares)</th>
+                    <th className="py-2.5 px-4 text-right w-40">Producción</th>
+                    <th className="py-2.5 px-4 text-right w-40">Devoluciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
                   {deptosVisibles.map((d) => {
                     const valor = valores[d.claveDeptoReporte] ?? '';
+                    const valorDev = devoluciones[d.claveDeptoReporte] ?? '';
+                    const sinProduccion = valor.trim() === '';
                     const esCeroConDefectos =
                       valor.trim() === '0' && d.paresDefectuososSemana > 0;
 
@@ -299,10 +323,31 @@ export function CapturaProduccionModal({
                             } disabled:bg-slate-100 disabled:text-slate-500`}
                           />
                           {esCeroConDefectos && (
-                            <span className="block text-[11px] text-rose-700 text-right mt-0.5">
-                              Hay {d.paresDefectuososSemana} defectos con prod. 0
+                            <span
+                              title={`Hay ${d.paresDefectuososSemana} defectos capturados con producción 0`}
+                              className="block text-[11px] text-rose-700 text-right mt-0.5 whitespace-nowrap"
+                            >
+                              Prod. en 0
                             </span>
                           )}
+                        </td>
+                        <td className="py-2 px-4">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            disabled={!puedeEditar || guardando || sinProduccion}
+                            value={valorDev}
+                            onChange={(e) =>
+                              actualizarDevolucion(d.claveDeptoReporte, e.target.value)
+                            }
+                            placeholder={sinProduccion ? 'Captura prod.' : 'Sin captura'}
+                            title={
+                              sinProduccion
+                                ? 'Captura primero la producción del departamento'
+                                : 'Devoluciones de la semana'
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-codigo text-sm text-right text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-primario/25 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                          />
                         </td>
                       </tr>
                     );

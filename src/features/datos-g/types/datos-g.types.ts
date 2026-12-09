@@ -240,6 +240,7 @@ export interface DepartamentoProduccionEditable {
   ordenReporte: number;
   estadoProduccion: EstadoProduccionSemanal;
   produccionPares: number | null;
+  devolucionesPares: number | null;
   notas: string | null;
   paresDefectuososSemana: number;
   actualizadoEn: string | null;
@@ -260,6 +261,7 @@ export interface GuardarProduccionSemanalPayload {
     departamentoCodigoExterno?: string | null;
     departamentoNombreExterno?: string | null;
     produccionPares: number | null;
+    devolucionesPares?: number | null;
     notas?: string | null;
   }>;
 }
