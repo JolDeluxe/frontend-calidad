@@ -11,6 +11,8 @@ import type {
   EstadoSaludSistema,
   DiagnosticoIaPayload,
   RespuestaDiagnosticoIa,
+  RespuestaHistorialSyncLegacy,
+  EstadoSyncLegacyResponse,
 } from '../types/auditoria.types';
 
 export const auditoriaApi = {
@@ -62,6 +64,23 @@ export const auditoriaApi = {
     httpClient.get<{ success: boolean; data: EstadoSaludSistema }>('/audit/health'),
   generateAiDiagnostics: (body?: DiagnosticoIaPayload) =>
     httpClient.post<{ success: boolean; data: RespuestaDiagnosticoIa }>('/audit/diagnostics/ai', body),
+  getLegacySyncHistory: (params?: {
+    page?: number;
+    limit?: number;
+    archivo?: string;
+    departamento?: string;
+    estado?: 'EN_PROCESO' | 'EXITOSO' | 'FALLIDO';
+  }) =>
+    httpClient.get<{ success: boolean; data: RespuestaHistorialSyncLegacy }>('/admin/legacy-sync/history', {
+      params: params as Record<string, unknown>,
+    }),
+  getLegacySyncStatus: () =>
+    httpClient.get<{ success: boolean; data: EstadoSyncLegacyResponse }>('/admin/legacy-sync/status'),
+  runLegacySync: (body?: { archivo?: string; archivos?: string[] }) =>
+    httpClient.post<{ success: boolean; message?: string; data?: { cycleId?: string } }>(
+      '/admin/legacy-sync/run',
+      body ?? {},
+    ),
 };
 
 export const auditApi = auditoriaApi;

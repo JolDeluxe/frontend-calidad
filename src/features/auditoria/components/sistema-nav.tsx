@@ -33,6 +33,12 @@ const SISTEMA_AUDITORIA_TABS: SectionTabItem[] = [
     to: ROUTES.MATRIZ_VISIBILIDAD,
     icon: 'grid_view',
   },
+  {
+    id: 'sincronizacion',
+    label: 'Rechazos TXT',
+    to: ROUTES.SINCRONIZACION_TXT,
+    icon: 'sync_problem',
+  },
 ];
 
 export interface SistemaNavProps {

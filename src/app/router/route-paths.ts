@@ -30,6 +30,9 @@ export const ROUTES = {
   /** Submódulo: Matriz Maestra de Visibilidad de Defectos por Departamento */
   MATRIZ_VISIBILIDAD: '/sistema/matriz-visibilidad',
 
+  /** Submódulo: Historial de Sincronización Legacy y Registros Rechazados */
+  SINCRONIZACION_TXT: '/sistema/sincronizacion',
+
   /** Catálogos Administrativos */
   DEPARTAMENTOS: '/departamentos',
   DEFECTOS: '/defectos',

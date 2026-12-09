@@ -31,6 +31,9 @@ const TerminalesPage = lazy(() =>
 const MatrizVisibilidadPage = lazy(() =>
   import('@/features/defectos/pages/matriz-visibilidad-page').then((m) => ({ default: m.MatrizVisibilidadPage })),
 );
+const SincronizacionTxtPage = lazy(() =>
+  import('@/features/auditoria/pages/sincronizacion-txt-page').then((m) => ({ default: m.SincronizacionTxtPage })),
+);
 const DepartamentosPage = lazy(() =>
   import('@/features/departamentos/pages/departamentos-page').then((m) => ({ default: m.DepartamentosPage })),
 );
@@ -195,6 +198,10 @@ export const routes: RouteObject[] = [
               {
                 path: 'matriz-visibilidad',
                 element: withSuspense(<MatrizVisibilidadPage />),
+              },
+              {
+                path: 'sincronizacion',
+                element: withSuspense(<SincronizacionTxtPage />),
               },
             ],
           },

@@ -155,6 +155,64 @@ export interface RespuestaDiagnosticoIa {
   markdown: string;
 }
 
+export interface RechazoFilaLegacy {
+  lineNumber: number;
+  noOriginal: string;
+  motivo: string;
+  rawPreview: string;
+}
+
+export interface EjecucionSyncLegacyItem {
+  id: number;
+  ejecucionUuid: string;
+  archivo: string;
+  departamento: string;
+  tamanoBytes: number;
+  fechaModificacionTxt: string | null;
+  iniciadoEn: string;
+  finalizadoEn: string | null;
+  registrosDetectados: number;
+  registrosInsertados: number;
+  registrosActualizados: number;
+  registrosOmitidos: number;
+  registrosRechazados: number;
+  erroresCount: number;
+  detalleErrores:
+    | {
+        rechazos?: RechazoFilaLegacy[];
+        mensaje?: string;
+        message?: string;
+        error?: string;
+        [key: string]: unknown;
+      }
+    | string
+    | null;
+  estado: 'EN_PROCESO' | 'EXITOSO' | 'FALLIDO';
+  modificacionesAuditadasCount: number;
+}
+
+export interface RespuestaHistorialSyncLegacy {
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  items: EjecucionSyncLegacyItem[];
+}
+
+export interface EstadoSyncLegacyResponse {
+  estadoActual: 'EN_PROCESO' | 'INACTIVO';
+  ultimaEjecucion: {
+    cycleId: string | null;
+    registrosInsertados: number;
+    registrosActualizados: number;
+    registrosOmitidos: number;
+    registrosRechazados: number;
+    erroresCount: number;
+  } | null;
+}
+
 // Aliases retrocompatibles para tipos durante migración interna
 export type AuditEventItem = EventoAuditoria;
 export type AuditEventsQuery = ConsultaEventosAuditoria;
