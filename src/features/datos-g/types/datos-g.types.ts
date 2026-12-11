@@ -314,6 +314,7 @@ export interface HistorialVigenciaItem {
 
 export interface ConfiguracionReporteResponse {
   semanaConsultada: SemanaResumenInfo;
+  metaGeneralPct: number | null;
   departamentos: ConfiguracionDeptoItem[];
   historialVigencias: HistorialVigenciaItem[];
 }
@@ -323,6 +324,7 @@ export interface GuardarConfiguracionVigenciaPayload {
   semanaIsoVigencia: number;
   permitirCorreccionHistorica?: boolean;
   motivoCorreccionHistorica?: string;
+  metaGeneralPct?: number | null;
   configuraciones: Array<{
     claveDeptoReporte: string;
     departamentoId?: number | null;

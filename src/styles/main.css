@@ -507,4 +507,19 @@
   }
 }
 
+/* ─── Impresión / Exportar PDF en horizontal ─── */
+@page {
+  size: landscape;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    background: #ffffff !important;
+  }
+}
+
 

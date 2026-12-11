@@ -4,8 +4,12 @@ import { Modal, ModalBody, ModalHeader } from '@/components/ui/modal';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   LabelList,
+  Legend,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -40,16 +44,29 @@ function acortar(texto: string, max = 30): string {
 
 interface KpiFichaDepartamentoCardProps {
   ficha: KpiFichaDepartamento;
+  vista?: 'completa' | 'hoja1' | 'hoja2';
+  modoImpresion?: boolean;
 }
 
-export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProps) {
+export function KpiFichaDepartamentoCard({
+  ficha,
+  vista = 'completa',
+  modoImpresion = false,
+}: KpiFichaDepartamentoCardProps) {
   const gradId = `tend-${useId().replace(/:/g, '')}`;
   const [expandido, setExpandido] = useState<'tendencia' | 'top10' | 'donde' | 'semana' | 'areas' | null>(null);
-  const areasPresentes = Array.from(
-    new Set(
-      ficha.topDefectosApilados.flatMap((d) => Object.keys(d.desglosePorArea)),
-    ),
-  );
+  const [verTodosSemana, setVerTodosSemana] = useState(false);
+  const [verTodosAreas, setVerTodosAreas] = useState(false);
+  const [verTodosTop10, setVerTodosTop10] = useState(false);
+  const areasTotalesMap = new Map<string, number>();
+  for (const d of ficha.topDefectosApilados) {
+    for (const [area, cant] of Object.entries(d.desglosePorArea)) {
+      areasTotalesMap.set(area, (areasTotalesMap.get(area) ?? 0) + Number(cant ?? 0));
+    }
+  }
+  const areasPresentes = Array.from(areasTotalesMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([area]) => area);
 
   const dataBarrasTotales = ficha.topDefectosSemana.slice(0, 10).map((d) => ({
     nombre: acortar(d.defecto, 34),
@@ -60,6 +77,7 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
   const dataBarrasApiladas = ficha.topDefectosApilados.slice(0, 10).map((d) => ({
     nombre: acortar(d.defecto, 34),
     nombreCompleto: d.defecto,
+    total: d.totalPares,
     ...d.desglosePorArea,
   }));
 
@@ -172,7 +190,7 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
           />
         )}
         <Area
-          type="monotone"
+          type="linear"
           dataKey="porcentaje"
           stroke={strokeTendencia}
           strokeWidth={3}
@@ -209,41 +227,76 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
   );
 
   const renderTop10 = (g: boolean) => {
-    const maximo = Math.max(...dataTop10Anual.map((f) => f.total), 1);
+    const puedeDesplegar = !g && !modoImpresion && dataTop10Anual.length > 6;
+    const visibles = g || modoImpresion || verTodosTop10 || dataTop10Anual.length <= 6 ? dataTop10Anual : dataTop10Anual.slice(0, 5);
+    const totalAcumulado = dataTop10Anual.reduce((acc, f) => acc + f.total, 0);
+    const chartData = visibles.map((f, idx) => ({
+      etiqueta: `${idx + 1}. ${acortar(f.nombreCompleto, g ? 40 : 25)}`,
+      nombreCompleto: f.nombreCompleto,
+      total: f.total,
+      totalLabel: f.total.toLocaleString('es-MX'),
+    }));
+    const altura = modoImpresion
+      ? Math.max(160, chartData.length * 28 + 16)
+      : Math.max(190, chartData.length * (g ? 46 : 36) + 20);
+
     return (
-      <div className={g ? 'space-y-5' : 'space-y-2'}>
-        {dataTop10Anual.map((fila, idx) => {
-          const esTop1 = idx === 0;
-          return (
-          <div
-            key={`${fila.nombreCompleto}-${idx}`}
-            className={`space-y-1 ${esTop1 ? 'rounded-lg bg-slate-100/90 px-2.5 py-1.5 -mx-2.5' : ''}`}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <span
-                className={`min-w-0 ${esTop1 ? 'font-bold text-slate-950' : 'font-medium text-slate-600'} ${g ? 'text-base' : 'text-xs truncate'}`}
-                title={fila.nombreCompleto}
-              >
-                <span className={`font-codigo mr-1.5 ${esTop1 ? 'font-bold text-[#1e4f9c]' : 'text-slate-400'}`}>{idx + 1}.</span>
-                {fila.nombreCompleto}
-              </span>
-              <span
-                className={`font-black font-codigo text-slate-900 tabular-nums whitespace-nowrap ${g ? 'text-lg' : 'text-xs'}`}
-              >
-                {fila.total.toLocaleString('es-MX')}
-              </span>
-            </div>
-            <div
-              className={`${g ? 'h-2.5' : 'h-1.5'} w-full rounded-full ${esTop1 ? 'bg-slate-200/80' : 'bg-slate-100'} overflow-hidden`}
+      <div
+        data-pptx-chart="top10"
+        onClick={puedeDesplegar ? () => setVerTodosTop10((v) => !v) : undefined}
+        className={puedeDesplegar ? 'cursor-pointer' : undefined}
+        title={puedeDesplegar ? (verTodosTop10 ? 'Clic para ver Top 5' : 'Clic para ver todos') : undefined}
+      >
+        <div style={{ height: altura }} className="w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={chartData}
+              layout="vertical"
+              margin={{ top: 4, right: g ? 68 : 58, left: 4, bottom: 4 }}
+              barCategoryGap={8}
             >
-              <div
-                className="h-full rounded-full bg-[#1e4f9c]"
-                style={{ width: `${Math.max((fila.total / maximo) * 100, 1.5)}%` }}
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+              <XAxis type="number" hide domain={[0, 'dataMax']} />
+              <YAxis
+                type="category"
+                dataKey="etiqueta"
+                interval={0}
+                width={g ? 265 : 185}
+                axisLine={false}
+                tickLine={false}
+                tick={<YAxisEtiquetaTick fontSize={g ? 12 : 11} />}
               />
-            </div>
-          </div>
-          );
-        })}
+              <Tooltip
+                cursor={{ fill: '#f8fafc' }}
+                contentStyle={TOOLTIP_STYLE}
+                itemSorter={(item) => -Number(item.value ?? 0)}
+                formatter={(val: unknown) => {
+                  const num = Number(val ?? 0);
+                  const pct = totalAcumulado > 0 ? ((num / totalAcumulado) * 100).toFixed(1) : '0.0';
+                  return [`${num.toLocaleString('es-MX')} prs (${pct}%)`, 'Acumulado'];
+                }}
+                labelFormatter={(_label, payload) => payload?.[0]?.payload?.nombreCompleto || ''}
+              />
+              <Bar
+                dataKey="total"
+                radius={[0, 6, 6, 0]}
+                barSize={g ? 22 : 16}
+                minPointSize={3}
+                background={{ fill: '#f1f5f9', radius: 6 }}
+                isAnimationActive={false}
+              >
+                {chartData.map((_entry, idx) => (
+                  <Cell key={`cell-top-${idx}`} fill={idx === 0 ? '#153e75' : '#1e4f9c'} />
+                ))}
+                <LabelList
+                  dataKey="totalLabel"
+                  position="right"
+                  style={{ fontSize: g ? 12 : 11, fill: '#0f172a', fontWeight: 700 }}
+                />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     );
   };
@@ -272,7 +325,7 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
             >
               <div
                 className={`h-full rounded-full ${esDeptoFiltrado ? 'bg-[#16803c]' : 'bg-[#1e4f9c]'}`}
-                style={{ width: `${Math.min(100, row.porcentaje)}%` }}
+                style={{ width: `${Math.min(100, row.porcentaje)}%`, minWidth: row.cantidad > 0 ? 2 : 0 }}
               />
             </div>
           </div>
@@ -282,126 +335,254 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
   );
 
   const renderListaSemana = (g: boolean) => {
-    const totalSemana = dataBarrasTotales.reduce((acc, f) => acc + f.total, 0);
+    const puedeDesplegar = !g && !modoImpresion && dataBarrasTotales.length > 6;
+    const visibles = g || modoImpresion || verTodosSemana || dataBarrasTotales.length <= 6 ? dataBarrasTotales : dataBarrasTotales.slice(0, 5);
+    const totalSemana =
+      ficha.kpis.defectosTotales > 0
+        ? ficha.kpis.defectosTotales
+        : dataBarrasTotales.reduce((acc, f) => acc + f.total, 0);
+    const chartData = visibles.map((f, idx) => {
+      const pct = totalSemana > 0 ? (f.total / totalSemana) * 100 : 0;
+      return {
+        etiqueta: `${idx + 1}. ${acortar(f.nombreCompleto, g ? 40 : 25)}`,
+        nombreCompleto: f.nombreCompleto,
+        total: f.total,
+        pctLabel: `${f.total.toLocaleString('es-MX')} (${pct.toFixed(1)}%)`,
+      };
+    });
+    const altura = modoImpresion
+      ? Math.max(160, chartData.length * 28 + 16)
+      : Math.max(190, chartData.length * (g ? 46 : 36) + 20);
+
     return (
-      <div className={g ? 'space-y-5' : 'space-y-2.5'}>
-        {dataBarrasTotales.map((fila, idx) => {
-          const pct = totalSemana > 0 ? (fila.total / totalSemana) * 100 : 0;
-          const esTop1 = idx === 0;
-          return (
-            <div
-              key={fila.nombreCompleto}
-              className={`space-y-1 ${esTop1 ? 'rounded-lg bg-slate-100/90 px-2.5 py-1.5 -mx-2.5' : ''}`}
+      <div
+        data-pptx-chart="semana"
+        onClick={puedeDesplegar ? () => setVerTodosSemana((v) => !v) : undefined}
+        className={puedeDesplegar ? 'cursor-pointer' : undefined}
+        title={puedeDesplegar ? (verTodosSemana ? 'Clic para ver Top 5' : 'Clic para ver todos') : undefined}
+      >
+        <div style={{ height: altura }} className="w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={chartData}
+              layout="vertical"
+              margin={{ top: 4, right: g ? 96 : 82, left: 4, bottom: 4 }}
+              barCategoryGap={8}
             >
-              <div className="flex items-baseline justify-between gap-3">
-                <span
-                  className={`min-w-0 ${esTop1 ? 'font-bold text-slate-950' : 'font-medium text-slate-600'} ${g ? 'text-base' : 'text-xs truncate'}`}
-                  title={fila.nombreCompleto}
-                >
-                  <span className={`font-codigo mr-1.5 ${esTop1 ? 'font-bold text-[#1e4f9c]' : 'text-slate-400'}`}>{idx + 1}.</span>
-                  {fila.nombreCompleto}
-                </span>
-                <span
-                  className={`font-black font-codigo text-slate-900 tabular-nums whitespace-nowrap ${g ? 'text-lg' : 'text-xs'}`}
-                >
-                  {fila.total.toLocaleString('es-MX')}{' '}
-                  <span
-                    className={`font-medium text-slate-400 ${g ? 'text-sm' : 'text-[10px]'}`}
-                  >
-                    ({pct.toFixed(1)}%)
-                  </span>
-                </span>
-              </div>
-              <div
-                className={`${g ? 'h-2.5' : 'h-1.5'} w-full rounded-full bg-slate-100 overflow-hidden`}
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+              <XAxis type="number" hide domain={[0, 'dataMax']} />
+              <YAxis
+                type="category"
+                dataKey="etiqueta"
+                interval={0}
+                width={g ? 265 : 185}
+                axisLine={false}
+                tickLine={false}
+                tick={<YAxisEtiquetaTick fontSize={g ? 12 : 11} />}
+              />
+              <Tooltip
+                cursor={{ fill: '#f8fafc' }}
+                contentStyle={TOOLTIP_STYLE}
+                itemSorter={(item) => -Number(item.value ?? 0)}
+                formatter={(val: unknown) => {
+                  const num = Number(val ?? 0);
+                  const pct = totalSemana > 0 ? ((num / totalSemana) * 100).toFixed(1) : '0.0';
+                  return [`${num.toLocaleString('es-MX')} prs (${pct}%)`, 'Defectos'];
+                }}
+                labelFormatter={(_label, payload) => payload?.[0]?.payload?.nombreCompleto || ''}
+              />
+              <Bar
+                dataKey="total"
+                radius={[0, 6, 6, 0]}
+                barSize={g ? 22 : 16}
+                minPointSize={3}
+                background={{ fill: '#f1f5f9', radius: 6 }}
+                isAnimationActive={false}
               >
-                <div
-                  className="h-full rounded-full bg-[#1e4f9c]"
-                  style={{ width: `${Math.max(pct, 1.5)}%` }}
+                {chartData.map((_entry, idx) => (
+                  <Cell key={`cell-sem-${idx}`} fill={idx === 0 ? '#153e75' : '#1e4f9c'} />
+                ))}
+                <LabelList
+                  dataKey="pctLabel"
+                  position="right"
+                  style={{ fontSize: g ? 12 : 11, fill: '#0f172a', fontWeight: 700 }}
                 />
-              </div>
-            </div>
-          );
-        })}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     );
   };
 
-  const renderListaAreas = (g: boolean) => (
-    <div className={g ? 'space-y-5' : 'space-y-2.5'}>
-      {dataBarrasApiladas.map((fila, filaIdx) => {
-        const esTop1 = filaIdx === 0;
-        const partes = areasPresentes
-          .map((area, idx) => ({
-            area,
-            color: COLORES_AREA[idx % COLORES_AREA.length],
-            cantidad: Number((fila as Record<string, unknown>)[area] ?? 0),
-          }))
-          .filter((p) => p.cantidad > 0)
-          .sort((a, b) => b.cantidad - a.cantidad);
-        const total = partes.reduce((acc, p) => acc + p.cantidad, 0);
-        return (
-          <div
-            key={fila.nombreCompleto}
-            className={`space-y-1 ${esTop1 ? 'rounded-lg bg-slate-100/90 px-2.5 py-1.5 -mx-2.5' : ''}`}
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span
-                className={`min-w-0 grow basis-40 ${esTop1 ? 'font-bold text-slate-950' : 'font-medium text-slate-600'} ${g ? 'text-base' : 'text-xs truncate'}`}
-                title={fila.nombreCompleto}
-              >
-                {fila.nombreCompleto}
-              </span>
-              <div className="flex shrink-0 items-baseline gap-x-2.5">
-                {partes.map((p) => (
-                  <span
-                    key={p.area}
-                    className={`inline-flex items-center gap-1 text-slate-600 ${g ? 'text-sm' : 'text-[10px]'}`}
-                  >
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: p.color }}
-                    />
-                    {p.area}
-                    <strong className="font-codigo tabular-nums text-slate-900">
-                      {p.cantidad.toLocaleString('es-MX')}
-                    </strong>
-                    {partes.length > 1 && (
-                      <span className="text-slate-400">({((p.cantidad / total) * 100).toFixed(1)}%)</span>
-                    )}
-                  </span>
-                ))}
-                {partes.length > 1 && (
-                  <span
-                    className={`border-l border-slate-200 pl-2.5 font-black font-codigo text-slate-900 tabular-nums ${g ? 'text-lg' : 'text-xs'}`}
-                  >
-                    {total.toLocaleString('es-MX')}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div
-              className={`flex ${g ? 'h-2.5' : 'h-1.5'} w-full gap-0.5 rounded-full overflow-hidden bg-slate-100`}
+  const renderListaAreas = (g: boolean) => {
+    const puedeDesplegar = !g && !modoImpresion && dataBarrasApiladas.length > 6;
+    const visibles = g || modoImpresion || verTodosAreas || dataBarrasApiladas.length <= 6 ? dataBarrasApiladas : dataBarrasApiladas.slice(0, 5);
+    const chartData = visibles.map((f, idx) => {
+      const partes = areasPresentes
+        .map((area, aIdx) => ({
+          area,
+          color: COLORES_AREA[aIdx % COLORES_AREA.length],
+          cantidad: Number((f as Record<string, unknown>)[area] ?? 0),
+        }))
+        .filter((p) => p.cantidad > 0)
+        .sort((a, b) => b.cantidad - a.cantidad);
+      return {
+        ...f,
+        etiqueta: `${idx + 1}. ${acortar(f.nombreCompleto, g ? 35 : 21)}`,
+        partes,
+      };
+    });
+    const altura = modoImpresion
+      ? Math.max(180, chartData.length * 28 + 38)
+      : Math.max(215, chartData.length * (g ? 46 : 36) + 48);
+    const anchoPartes = (row: (typeof chartData)[number]) =>
+      row.partes.reduce(
+        (acc, p) => acc + p.cantidad.toLocaleString('es-MX').length * (g ? 6.8 : 5.5) + (g ? 15 : 12),
+        0,
+      );
+    const maxPartesWidth = Math.max(...chartData.map(anchoPartes), 24);
+    const hayMultiArea = chartData.some((c) => c.partes.length > 1);
+    const gapTotal = hayMultiArea ? (g ? 36 : 30) : 4;
+    const rightAxisWidth = maxPartesWidth + gapTotal + 8;
+
+    return (
+      <div
+        data-pptx-chart="areas"
+        onClick={puedeDesplegar ? () => setVerTodosAreas((v) => !v) : undefined}
+        className={puedeDesplegar ? 'cursor-pointer' : undefined}
+        title={puedeDesplegar ? (verTodosAreas ? 'Clic para ver Top 5' : 'Clic para ver todos') : undefined}
+      >
+        <div style={{ height: altura }} className="w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={chartData}
+              layout="vertical"
+              margin={{ top: 4, right: 6, left: 4, bottom: 4 }}
+              barCategoryGap={8}
             >
-              {partes.map((p) => (
-                <div
-                  key={p.area}
-                  className="h-full rounded-full"
-                  title={`${p.area}: ${p.cantidad}`}
-                  style={{ flexGrow: p.cantidad, flexBasis: 0, minWidth: 6, backgroundColor: p.color }}
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+              <XAxis type="number" hide domain={[0, 'dataMax']} />
+              <YAxis
+                yAxisId="left"
+                type="category"
+                dataKey="etiqueta"
+                interval={0}
+                width={g ? 235 : 155}
+                axisLine={false}
+                tickLine={false}
+                tick={<YAxisEtiquetaTick fontSize={g ? 12 : 10.5} />}
+              />
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                type="category"
+                dataKey="etiqueta"
+                interval={0}
+                width={rightAxisWidth}
+                axisLine={false}
+                tickLine={false}
+                tick={(props: { x?: number | string; y?: number | string; index?: number }) => {
+                  const row = chartData[props.index ?? 0];
+                  const xPos = Number(props.x ?? 0);
+                  const yPos = Number(props.y ?? 0);
+                  if (!row) return <g />;
+                  let xCursor = 0;
+                  const dividerX = maxPartesWidth + 4;
+                  const totalColX = maxPartesWidth + gapTotal;
+                  return (
+                    <g transform={`translate(${xPos + 6}, ${yPos})`}>
+                      {row.partes.map((p) => {
+                        const txt = p.cantidad.toLocaleString('es-MX');
+                        const itemX = xCursor;
+                        xCursor += txt.length * (g ? 6.8 : 5.5) + (g ? 15 : 12);
+                        return (
+                          <g key={p.area} transform={`translate(${itemX}, 0)`}>
+                            <circle cx={3} cy={0} r={g ? 3.5 : 3} fill={p.color} />
+                            <text
+                              x={8}
+                              y={3.5}
+                              fontSize={g ? 11.5 : 10}
+                              fontWeight={600}
+                              fill="#334155"
+                            >
+                              {txt}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {row.partes.length > 1 && (
+                        <>
+                          <line
+                            x1={dividerX}
+                            y1={-6}
+                            x2={dividerX}
+                            y2={6}
+                            stroke="#cbd5e1"
+                            strokeWidth={1}
+                          />
+                          <text
+                            x={totalColX}
+                            y={3.5}
+                            textAnchor="end"
+                            fontSize={g ? 12 : 10.5}
+                            fontWeight={800}
+                            fill="#0f172a"
+                          >
+                            {row.total.toLocaleString('es-MX')}
+                          </text>
+                        </>
+                      )}
+                    </g>
+                  );
+                }}
+              />
+              <Tooltip
+                cursor={{ fill: '#f1f5f9', opacity: 0.5 }}
+                contentStyle={TOOLTIP_STYLE}
+                itemSorter={(item) => -Number(item.value ?? 0)}
+                formatter={(val: unknown, name: unknown, item: { payload?: { total?: number } }) => {
+                  const num = Number(val ?? 0);
+                  const total = Number(item?.payload?.total ?? 0);
+                  const pct = total > 0 ? ((num / total) * 100).toFixed(1) : '0.0';
+                  return [`${num.toLocaleString('es-MX')} prs (${pct}%)`, String(name ?? '')];
+                }}
+                labelFormatter={(_label, payload) => {
+                  const row = payload?.[0]?.payload;
+                  if (!row) return '';
+                  return `${row.nombreCompleto} · Total: ${Number(row.total ?? 0).toLocaleString('es-MX')} prs`;
+                }}
+              />
+              <Legend
+                iconType="circle"
+                iconSize={8}
+                itemSorter={(item) => -(areasTotalesMap.get(String(item?.value ?? '')) ?? 0)}
+                wrapperStyle={{ fontSize: g ? 12 : 10, paddingTop: 6 }}
+              />
+              {areasPresentes.map((area, idx) => (
+                <Bar
+                  key={area}
+                  yAxisId="left"
+                  dataKey={area}
+                  stackId="a"
+                  barSize={g ? 22 : 16}
+                  isAnimationActive={false}
+                  fill={COLORES_AREA[idx % COLORES_AREA.length]}
+                  stroke="#ffffff"
+                  strokeWidth={1}
+                  background={idx === 0 ? { fill: '#f1f5f9', radius: 6 } : undefined}
+                  radius={idx === areasPresentes.length - 1 ? [0, 6, 6, 0] : 0}
                 />
               ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    );
+  };
 
-  return (
-    <article className="bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-6 print:break-after-page print:shadow-none print:border-slate-300">
-      {/* Encabezado limpio */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+  const encabezado = (
+    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 ${modoImpresion ? 'pb-2' : 'pb-4'}`}>
         <div className="flex items-center gap-3 flex-wrap">
           <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 uppercase">
             {ficha.nombre}
@@ -415,27 +596,31 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
         <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
           Semana {ficha.kpis.semana} · {ficha.kpis.anio}
         </span>
-      </div>
+    </div>
+  );
 
+  const bloqueHoja1 = (
+    <>
       {/* Bloque superior: Izquierda 2 + 2 + 1 (Eficiencia) compactas del mismo alto que Derecha (¿Dónde se detectaron?) */}
       <div className="grid grid-cols-12 gap-3 sm:gap-5 items-stretch">
         {/* Columna Izquierda (6 cols): 2 + 2 + 1 (Eficiencia) */}
         <div className="col-span-6 min-w-0 grid grid-cols-2 gap-2 sm:gap-2.5 content-between">
-          {/* Card 1: Defectos Totales (248 | Otras áreas 20) */}
-          <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 px-3.5 py-2.5 flex flex-col justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Defectos Totales
-            </span>
-            <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-              <span className="text-xl sm:text-2xl font-black font-codigo text-slate-900 tabular-nums">
+          {/* Card 1: Defectos Totales | Encontrado en otras áreas (50/50) */}
+          <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 grid grid-cols-2 divide-x divide-slate-200/80">
+            <div className="px-3 py-2.5 flex flex-col justify-between min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
+                Defectos Totales
+              </span>
+              <span className="mt-1 text-xl sm:text-2xl font-black font-codigo text-slate-900 tabular-nums">
                 {ficha.kpis.defectosTotales.toLocaleString('es-MX')}
               </span>
-              <span className="text-slate-300 font-light">|</span>
-              <span className="text-[11px] sm:text-xs font-semibold text-slate-500">
-                Encontrado en otras áreas{' '}
-                <strong className="font-codigo font-bold text-base sm:text-lg text-[#1e4f9c] tabular-nums">
-                  {ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX')}
-                </strong>
+            </div>
+            <div className="px-3 py-2.5 flex flex-col justify-between min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
+                Encontrado en otras áreas
+              </span>
+              <span className="mt-1 text-xl sm:text-2xl font-black font-codigo text-[#1e4f9c] tabular-nums">
+                {ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX')}
               </span>
             </div>
           </div>
@@ -521,20 +706,20 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
 
         {/* Columna Derecha (6 cols): Defectos Totales + Otras áreas + ¿Dónde se detectaron? */}
         <div className="col-span-6 min-w-0 rounded-xl border border-slate-200/90 bg-slate-50/40 p-3 sm:p-4 flex flex-col justify-between space-y-3">
-          <div className="pb-2.5 border-b border-slate-200/80">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+          <div className="pb-2.5 border-b border-slate-200/80 grid grid-cols-2 divide-x divide-slate-200/80">
+            <div className="pr-3 flex items-baseline justify-between gap-2 min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 leading-tight">
                 Defectos Totales
               </span>
-              <span className="text-xl sm:text-2xl font-black font-codigo text-slate-900 tabular-nums">
+              <span className="text-xl sm:text-2xl font-black font-codigo text-slate-900 tabular-nums shrink-0">
                 {ficha.kpis.defectosTotales.toLocaleString('es-MX')}
               </span>
             </div>
-            <div className="flex items-center justify-between mt-0.5 text-xs">
-              <span className="font-medium text-slate-500">
+            <div className="pl-3 flex items-baseline justify-between gap-2 min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 leading-tight">
                 Defectos encontrados en otras áreas
               </span>
-              <span className="font-codigo font-bold text-[#1e4f9c] tabular-nums">
+              <span className="text-xl sm:text-2xl font-black font-codigo text-[#1e4f9c] tabular-nums shrink-0">
                 {ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX')}
               </span>
             </div>
@@ -562,14 +747,21 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
 
       {/* Bloque de Gráficas 1 (2 en 2): Defectos de la Semana + Por Área de Captura */}
       <div className="grid grid-cols-2 gap-3 sm:gap-5">
-        <div className="min-w-0 rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Defectos de la Semana
             </h3>
-            {dataBarrasTotales.length > 0 && (
-              <BotonExpandir onClick={() => setExpandido('semana')} />
-            )}
+            <div className="flex items-center gap-1.5">
+              <BotonTopToggle
+                verTodos={verTodosSemana}
+                total={dataBarrasTotales.length}
+                onToggle={() => setVerTodosSemana((v) => !v)}
+              />
+              {dataBarrasTotales.length > 0 && (
+                <BotonExpandir onClick={() => setExpandido('semana')} />
+              )}
+            </div>
           </div>
           {dataBarrasTotales.length === 0 ? (
             <div className="h-24 flex items-center justify-center text-xs text-slate-400">
@@ -580,14 +772,21 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
           )}
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Por Área de Captura
             </h3>
-            {dataBarrasApiladas.length > 0 && (
-              <BotonExpandir onClick={() => setExpandido('areas')} />
-            )}
+            <div className="flex items-center gap-1.5">
+              <BotonTopToggle
+                verTodos={verTodosAreas}
+                total={dataBarrasApiladas.length}
+                onToggle={() => setVerTodosAreas((v) => !v)}
+              />
+              {dataBarrasApiladas.length > 0 && (
+                <BotonExpandir onClick={() => setExpandido('areas')} />
+              )}
+            </div>
           </div>
           {dataBarrasApiladas.length === 0 ? (
             <div className="h-24 flex items-center justify-center text-xs text-slate-400">
@@ -599,26 +798,36 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
         </div>
       </div>
 
-      {/* Fila 3: Tendencia Semanal + Top 10 Acumulado (expandibles en modal) */}
+    </>
+  );
+
+  const bloqueHoja2 = (
       <div className="grid grid-cols-2 gap-3 sm:gap-5">
-        <div className="min-w-0 rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Tendencia Semanal de Calidad ({ficha.nombre})
             </h3>
             <BotonExpandir onClick={() => setExpandido('tendencia')} />
           </div>
-          <div className="flex-1 min-h-56 w-full">{renderTendencia(false)}</div>
+          <div className="flex-1 min-h-56 w-full" data-pptx-chart="tendencia">{renderTendencia(false)}</div>
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Top 10 Defectos Acumulados ({ficha.kpis.anio})
             </h3>
-            {dataTop10Anual.length > 0 && (
-              <BotonExpandir onClick={() => setExpandido('top10')} />
-            )}
+            <div className="flex items-center gap-1.5">
+              <BotonTopToggle
+                verTodos={verTodosTop10}
+                total={dataTop10Anual.length}
+                onToggle={() => setVerTodosTop10((v) => !v)}
+              />
+              {dataTop10Anual.length > 0 && (
+                <BotonExpandir onClick={() => setExpandido('top10')} />
+              )}
+            </div>
           </div>
           {dataTop10Anual.length === 0 ? (
             <div className="h-56 flex items-center justify-center text-xs text-slate-400">
@@ -629,7 +838,10 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
           )}
         </div>
       </div>
+  );
 
+  const modales = (
+    <>
       <Modal isOpen={expandido === 'tendencia'} onClose={() => setExpandido(null)} size="5xl">
         <ModalHeader onClose={() => setExpandido(null)}>
           <h2 className="text-lg font-bold text-slate-800 pr-10">
@@ -647,9 +859,7 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
             Top 10 Defectos Acumulados ({ficha.kpis.anio})
           </h2>
         </ModalHeader>
-        <ModalBody>
-          {renderTop10(true)}
-        </ModalBody>
+        <ModalBody>{renderTop10(true)}</ModalBody>
       </Modal>
 
       <Modal isOpen={expandido === 'donde'} onClose={() => setExpandido(null)} size="2xl">
@@ -661,18 +871,114 @@ export function KpiFichaDepartamentoCard({ ficha }: KpiFichaDepartamentoCardProp
 
       <Modal isOpen={expandido === 'semana'} onClose={() => setExpandido(null)} size="4xl">
         <ModalHeader onClose={() => setExpandido(null)}>
-          <h2 className="text-lg font-bold text-slate-800 pr-10">Defectos de la Semana · {ficha.nombre}</h2>
+          <h2 className="text-lg font-bold text-slate-800 pr-10">
+            Defectos de la Semana · {ficha.nombre}
+          </h2>
         </ModalHeader>
         <ModalBody>{renderListaSemana(true)}</ModalBody>
       </Modal>
 
       <Modal isOpen={expandido === 'areas'} onClose={() => setExpandido(null)} size="5xl">
         <ModalHeader onClose={() => setExpandido(null)}>
-          <h2 className="text-lg font-bold text-slate-800 pr-10">Por Área de Captura · {ficha.nombre}</h2>
+          <h2 className="text-lg font-bold text-slate-800 pr-10">
+            Por Área de Captura · {ficha.nombre}
+          </h2>
         </ModalHeader>
         <ModalBody>{renderListaAreas(true)}</ModalBody>
       </Modal>
+    </>
+  );
+
+  if (vista === 'hoja1') {
+    return (
+      <article className="bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-5 break-inside-avoid print:break-inside-avoid print:break-after-page print:shadow-none print:border-slate-300 print:p-4 print:space-y-3">
+        {encabezado}
+        {bloqueHoja1}
+        {modales}
+      </article>
+    );
+  }
+
+  if (vista === 'hoja2') {
+    return (
+      <article className="bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-5 break-inside-avoid print:break-inside-avoid print:break-after-page print:shadow-none print:border-slate-300 print:p-4 print:space-y-3">
+        {encabezado}
+        {bloqueHoja2}
+        {modales}
+      </article>
+    );
+  }
+
+  if (modoImpresion) {
+    return (
+      <>
+        <article className="bg-white rounded-2xl border border-slate-300 p-4 space-y-3 break-inside-avoid break-after-page">
+          {encabezado}
+          {bloqueHoja1}
+        </article>
+        <article className="bg-white rounded-2xl border border-slate-300 p-4 space-y-3 break-inside-avoid break-after-page">
+          {encabezado}
+          {bloqueHoja2}
+        </article>
+      </>
+    );
+  }
+
+  return (
+    <article className="bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-6 print:break-after-page print:shadow-none print:border-slate-300">
+      {encabezado}
+      {bloqueHoja1}
+      {bloqueHoja2}
+      {modales}
     </article>
+  );
+}
+
+function YAxisEtiquetaTick({
+  x,
+  y,
+  payload,
+  fontSize,
+}: {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: string };
+  fontSize: number;
+}) {
+  return (
+    <text
+      x={Number(x ?? 0) - 6}
+      y={Number(y ?? 0)}
+      dy={4}
+      textAnchor="end"
+      fill="#334155"
+      fontSize={fontSize}
+      fontWeight={500}
+    >
+      {payload?.value ?? ''}
+    </text>
+  );
+}
+
+function BotonTopToggle({
+  verTodos,
+  total,
+  onToggle,
+}: {
+  verTodos: boolean;
+  total: number;
+  onToggle: () => void;
+}) {
+  if (total <= 6) return null;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="print:hidden inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+    >
+      {verTodos ? 'Ver Top 5' : `Ver todos (${total})`}
+      <Icon name={verTodos ? 'expand_less' : 'expand_more'} size="14px" />
+    </button>
   );
 }
 

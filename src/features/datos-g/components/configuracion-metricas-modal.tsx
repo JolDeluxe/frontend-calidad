@@ -39,6 +39,7 @@ export function ConfiguracionMetricasModal({
   onSaved,
 }: ConfiguracionMetricasModalProps) {
   const [filas, setFilas] = useState<DraftCfgRow[]>([]);
+  const [metaGeneralTexto, setMetaGeneralTexto] = useState<string>('4.00');
   const [filasExternas, setFilasExternas] = useState<ConfiguracionDeptoItem[]>([]);
   const [historial, setHistorial] = useState<HistorialVigenciaItem[]>([]);
   const [vistaTab, setVistaTab] = useState<'vigente' | 'historial'>('vigente');
@@ -72,6 +73,11 @@ export function ConfiguracionMetricasModal({
         })),
       );
       setFilasExternas(externos);
+      setMetaGeneralTexto(
+        res.metaGeneralPct !== null && res.metaGeneralPct !== undefined
+          ? res.metaGeneralPct.toFixed(2)
+          : '4.00',
+      );
       setHistorial(res.historialVigencias);
 
       // Expandir el año más reciente por defecto en Historial
@@ -144,6 +150,13 @@ export function ConfiguracionMetricasModal({
   };
 
   const validarFilas = () => {
+    const mgTrim = metaGeneralTexto.trim();
+    const mgNum = Number(mgTrim);
+    if (mgTrim === '' || Number.isNaN(mgNum) || mgNum < 0 || mgNum > 100) {
+      setErrorLocal('La meta general anual debe ser un número entre 0 y 100%.');
+      return false;
+    }
+
     for (const f of filas) {
       const metaTrim = f.metaTexto.trim();
       if (f.incluirEnReporte && metaTrim === '') {
@@ -208,6 +221,7 @@ export function ConfiguracionMetricasModal({
         anioIsoVigencia: anioDestino,
         semanaIsoVigencia: semanaFinal,
         ...(esHistorica ? { permitirCorreccionHistorica: true } : {}),
+        metaGeneralPct: Number(metaGeneralTexto.trim()),
         configuraciones,
       });
       toast.success(`Configuración guardada para todo el año ${anioDestino}.`);
@@ -276,7 +290,28 @@ export function ConfiguracionMetricasModal({
               Cargando departamentos...
             </div>
           ) : vistaTab === 'vigente' ? (
-            <div className="border border-border rounded-xl overflow-hidden bg-white max-h-[54vh] overflow-y-auto custom-scrollbar">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  TOTAL GENERAL
+                </p>
+                <div className="inline-flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    max={100}
+                    value={metaGeneralTexto}
+                    disabled={!puedeConfigurar || guardando}
+                    onChange={(e) => setMetaGeneralTexto(e.target.value)}
+                    aria-label="Meta General Anual (%)"
+                    className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-right font-codigo text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-secundario/40 disabled:bg-slate-100"
+                  />
+                  <span className="text-xs font-semibold text-slate-500">%</span>
+                </div>
+              </div>
+
+              <div className="border border-border rounded-xl overflow-hidden bg-white max-h-[48vh] overflow-y-auto custom-scrollbar">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-slate-100 border-b border-border text-xs uppercase text-text-secondary font-semibold sticky top-0 z-10">
@@ -377,6 +412,7 @@ export function ConfiguracionMetricasModal({
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           ) : (
             <div className="space-y-2.5 max-h-[54vh] overflow-y-auto custom-scrollbar pr-0.5">

@@ -49,6 +49,11 @@ const DatosGPage = lazy(() =>
 const KpisPage = lazy(() =>
   import('@/features/kpis/pages/kpis-page').then((m) => ({ default: m.KpisPage })),
 );
+const JuntaPresentacionPage = lazy(() =>
+  import('@/features/kpis/pages/junta-presentacion-page').then((m) => ({
+    default: m.JuntaPresentacionPage,
+  })),
+);
 const RegistroPage = lazy(() =>
   import('@/features/registro/pages/registro-page').then((m) => ({ default: m.RegistroPage })),
 );
@@ -85,6 +90,18 @@ export const routes: RouteObject[] = [
       <RedirectIfAuthenticated>
         {withSuspense(<LoginPage />)}
       </RedirectIfAuthenticated>
+    ),
+    errorElement: <ErrorPage />,
+  },
+  // Presentación de Junta Semanal de Calidad (estilo PowerPoint sin Sidebar ni Header)
+  {
+    path: ROUTES.KPIS_JUNTA,
+    element: (
+      <RequireAuth>
+        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR']}>
+          {withSuspense(<JuntaPresentacionPage />)}
+        </RequireRole>
+      </RequireAuth>
     ),
     errorElement: <ErrorPage />,
   },

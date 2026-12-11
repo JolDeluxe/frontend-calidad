@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/icon';
 import { kpisApi } from '../api/kpis-api';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
 import { KpiGraficosControl } from '../components/kpi-graficos-control';
+import { JuntaPresentacionPage } from './junta-presentacion-page';
 import type { KpisReporteResponse } from '../types/kpis.types';
 
 export function KpisPage() {
@@ -15,6 +16,7 @@ export function KpisPage() {
   const semanaParam = Number(searchParams.get('semana')) || undefined;
   const deptoParam = searchParams.get('depto') || '';
   const printParam = searchParams.get('print') === '1';
+  const juntaParam = searchParams.get('junta') === '1';
 
   const [data, setData] = useState<KpisReporteResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,17 +41,20 @@ export function KpisPage() {
   }, [anioParam, semanaParam]);
 
   useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    if (!juntaParam) void cargar();
+  }, [cargar, juntaParam]);
 
   useEffect(() => {
     if (printParam && !loading && data && !autoPrintDoneRef.current) {
       autoPrintDoneRef.current = true;
       setModoImpresion(true);
       const timer = setTimeout(() => {
-        window.print();
-        setModoImpresion(false);
-      }, 400);
+        window.dispatchEvent(new Event('resize'));
+        setTimeout(() => {
+          window.print();
+          setModoImpresion(false);
+        }, 200);
+      }, 300);
       return () => clearTimeout(timer);
     }
   }, [printParam, loading, data]);
@@ -57,8 +62,11 @@ export function KpisPage() {
   const handleExportarPdf = () => {
     setModoImpresion(true);
     setTimeout(() => {
-      window.print();
-      setModoImpresion(false);
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => {
+        window.print();
+        setModoImpresion(false);
+      }, 200);
     }, 300);
   };
 
@@ -109,14 +117,21 @@ export function KpisPage() {
 
   const fichasVisibles = useMemo(() => {
     if (!data) return [];
-    if (modoImpresion) return data.fichas;
-    if (deptoActivo === 'TODOS') return [];
+    if (deptoActivo === 'TODOS') return modoImpresion ? data.fichas : [];
     const deptoId = Number(deptoActivo);
     return data.fichas.filter((f) => f.departamentoId === deptoId);
   }, [data, deptoActivo, modoImpresion]);
 
+  if (juntaParam) {
+    return (
+      <div className="fixed inset-0 z-[90] overflow-y-auto bg-slate-900 print:static print:inset-auto print:overflow-visible print:bg-white">
+        <JuntaPresentacionPage />
+      </div>
+    );
+  }
+
   return (
-    <section className="space-y-4">
+    <section className={modoImpresion ? 'w-[960px] mx-auto space-y-4' : 'space-y-4'}>
       {/* Encabezado Principal (estilo Registro) */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80 print:hidden">
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
@@ -219,16 +234,16 @@ export function KpisPage() {
         </Button>
       </div>
 
-      {/* Encabezado exclusivo de impresión */}
-      {data && (
-        <div className="hidden print:flex items-center justify-between border-b-2 border-slate-800 pb-2 mb-4">
+      {/* Encabezado exclusivo de impresión (solo cuando se imprime GENERAL) */}
+      {data && deptoActivo === 'TODOS' && (
+        <div className="hidden print:flex items-center justify-between border-b-2 border-slate-800 pb-1.5 mb-2">
           <div>
-            <h1 className="text-xl font-black uppercase text-slate-900">
+            <h1 className="text-lg font-black uppercase text-slate-900">
               ANÁLISIS DEFECTOS DE CALIDAD — CUADRA
             </h1>
-            <p className="text-xs text-slate-600">{data.semana.label}</p>
+            <p className="text-[11px] text-slate-600">{data.semana.label}</p>
           </div>
-          <span className="text-sm font-bold text-slate-800">
+          <span className="text-xs font-bold text-slate-800">
             Semana {data.semana.semanaIso} · {data.semana.anioIso}
           </span>
         </div>
@@ -246,9 +261,9 @@ export function KpisPage() {
         </div>
       ) : data ? (
         <>
-          {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en TODOS o al imprimir) */}
-          {(modoImpresion || deptoActivo === 'TODOS') && (
-            <>
+          {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en GENERAL) */}
+          {deptoActivo === 'TODOS' && (
+            <div className={modoImpresion ? 'space-y-4 break-after-page' : 'space-y-4'}>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 print:grid-cols-3">
                 <div className="bg-white rounded-xl border border-border p-4">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -280,14 +295,18 @@ export function KpisPage() {
                 tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
                 tendenciaCsc={data.tendenciaCsc}
               />
-            </>
+            </div>
           )}
 
-          {/* Fichas por Departamento (solo al elegir un departamento específico o al imprimir PDF) */}
+          {/* Fichas por Departamento */}
           {fichasVisibles.length > 0 && (
             <div className="space-y-6">
               {fichasVisibles.map((ficha) => (
-                <KpiFichaDepartamentoCard key={ficha.fichaId} ficha={ficha} />
+                <KpiFichaDepartamentoCard
+                  key={ficha.fichaId}
+                  ficha={ficha}
+                  modoImpresion={modoImpresion}
+                />
               ))}
             </div>
           )}

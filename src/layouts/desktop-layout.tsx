@@ -13,17 +13,17 @@ export function DesktopLayout() {
   const mostrarSidebar = navItems.length > 1;
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-cuadra-arena text-app-text">
+    <div className="flex h-dvh w-full overflow-hidden bg-cuadra-arena text-app-text print:block print:h-auto print:overflow-visible print:bg-white">
       {mostrarSidebar && (
-        <div className="relative z-30 h-full shrink-0 shadow-lg">
+        <div className="relative z-30 h-full shrink-0 shadow-lg print:hidden">
           <DesktopSidebar />
         </div>
       )}
 
-      <div className="relative z-10 flex min-w-0 max-w-full flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 max-w-full flex-1 flex-col print:block">
         <DesktopHeader />
-        <main className="min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto bg-transparent custom-scrollbar flex flex-col">
-          <div className="mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-3 py-3 xl:px-5 xl:py-5 2xl:px-6 flex flex-col gap-4">
+        <main className="min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto bg-transparent custom-scrollbar flex flex-col print:block print:overflow-visible">
+          <div className="mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-3 py-3 xl:px-5 xl:py-5 2xl:px-6 flex flex-col gap-4 print:max-w-none print:p-0 print:block">
             <Outlet />
           </div>
           <Footer />

@@ -12,7 +12,7 @@ export function DesktopHeader() {
   const { isOfflineMode } = useAuthSession();
 
   return (
-    <header className="sticky top-0 z-[70] border-b border-slate-200 bg-white shadow-sm shrink-0">
+    <header className="sticky top-0 z-[70] border-b border-slate-200 bg-white shadow-sm shrink-0 print:hidden">
       <div className="grid grid-cols-3 items-center gap-4 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2 justify-self-start">
           <Icon

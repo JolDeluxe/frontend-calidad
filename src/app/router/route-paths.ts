@@ -46,6 +46,7 @@ export const ROUTES = {
 
   /** Módulo de KPIs y Análisis de Defectos por Departamento */
   KPIS: '/kpis',
+  KPIS_JUNTA: '/kpis/junta',
 
   /** Módulo de Registro Histórico de Defectos (ADMIN y COORD) */
   REGISTRO: '/registro',

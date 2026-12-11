@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +15,7 @@ import { CapturaProduccionModal } from '../components/captura-produccion-modal';
 import { ConfiguracionMetricasModal } from '../components/configuracion-metricas-modal';
 
 export function DatosGPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const anioParam = searchParams.get('anio');
@@ -336,6 +337,11 @@ export function DatosGPage() {
                 size="sm"
                 icon="dashboard"
                 type="button"
+                onClick={() =>
+                  navigate(
+                    `/kpis?anio=${semanaObjetivo.anioIso}&semana=${semanaObjetivo.semanaIso}&junta=1`,
+                  )
+                }
               >
                 Generar junta
               </Button>

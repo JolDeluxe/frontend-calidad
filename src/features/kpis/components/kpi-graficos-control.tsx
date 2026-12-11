@@ -14,9 +14,10 @@ import type { KpiTendenciaPunto } from '../types/kpis.types';
 interface GraficoControlBandasProps {
   titulo: string;
   datos: KpiTendenciaPunto[];
+  chartKey: 'planta' | 'csc';
 }
 
-function GraficoControlBandas({ titulo, datos }: GraficoControlBandasProps) {
+function GraficoControlBandas({ titulo, datos, chartKey }: GraficoControlBandasProps) {
   const chartData = datos.map((p) => ({
     semana: `Sem. ${p.semanaIso}`,
     porcentaje: p.porcentaje,
@@ -41,7 +42,7 @@ function GraficoControlBandas({ titulo, datos }: GraficoControlBandasProps) {
         </div>
       </div>
 
-      <div className="h-64 w-full">
+      <div className="h-64 w-full" data-pptx-chart={chartKey}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 20, right: 20, left: -8, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#475569" />
@@ -93,10 +94,12 @@ export function KpiGraficosControl({
       <GraficoControlBandas
         titulo="Gráfico de Control % Semanal (Planta)"
         datos={tendenciaGeneralPlanta}
+        chartKey="planta"
       />
       <GraficoControlBandas
         titulo="Gráfico de Control % de Calidad CSC (Adorno)"
         datos={tendenciaCsc}
+        chartKey="csc"
       />
     </div>
   );
