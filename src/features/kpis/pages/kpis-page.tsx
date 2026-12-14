@@ -1,12 +1,57 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/modal';
 import { kpisApi } from '../api/kpis-api';
+import { GenerarJuntaModal } from '../components/generar-junta-modal';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
-import { KpiGraficosControl } from '../components/kpi-graficos-control';
+import { GraficoControlBandas, KpiGraficosControl } from '../components/kpi-graficos-control';
 import { JuntaPresentacionPage } from './junta-presentacion-page';
-import type { KpisReporteResponse } from '../types/kpis.types';
+import type { KpiFichaDepartamento, KpisReporteResponse } from '../types/kpis.types';
+
+interface HojaExportable {
+  id: string;
+  titulo: string;
+  tipo: 'csc' | 'planta' | 'hoja1' | 'hoja2';
+  ficha?: KpiFichaDepartamento;
+}
+
+function MiniPreviewHoja({ children }: { children: ReactNode }) {
+  const contRef = useRef<HTMLDivElement>(null);
+  const [escala, setEscala] = useState(0.4);
+  const ANCHO_BASE = 1020;
+
+  useEffect(() => {
+    const el = contRef.current;
+    if (!el) return;
+    const actualizar = () => {
+      const w = el.clientWidth;
+      if (w > 0) setEscala(w / ANCHO_BASE);
+    };
+    actualizar();
+    const ro = new ResizeObserver(actualizar);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={contRef}
+      className="relative w-full aspect-[16/10] overflow-hidden rounded-lg border border-slate-200 bg-white pointer-events-none select-none"
+    >
+      <div
+        style={{
+          width: `${ANCHO_BASE}px`,
+          transform: `scale(${escala})`,
+          transformOrigin: 'top left',
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function KpisPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -22,6 +67,13 @@ export function KpisPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [modoImpresion, setModoImpresion] = useState(printParam);
+
+  // Modal de selección de hojas para Exportar PDF
+  const [modalPdfOpen, setModalPdfOpen] = useState(false);
+  const [hojasSeleccionadas, setHojasSeleccionadas] = useState<string[]>([]);
+
+  // Modal de Generar junta
+  const [modalJuntaOpen, setModalJuntaOpen] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -59,15 +111,15 @@ export function KpisPage() {
     }
   }, [printParam, loading, data]);
 
-  const handleExportarPdf = () => {
+  const ejecutarImpresion = () => {
     setModoImpresion(true);
     setTimeout(() => {
       window.dispatchEvent(new Event('resize'));
       setTimeout(() => {
         window.print();
         setModoImpresion(false);
-      }, 200);
-    }, 300);
+      }, 250);
+    }, 350);
   };
 
   const updateParams = (updates: { anio?: number; semana?: number; depto?: string }) => {
@@ -85,10 +137,8 @@ export function KpisPage() {
   const anioActual = data?.semana.anioIso ?? anioParam ?? new Date().getFullYear();
   const semanaActual = data?.semana.semanaIso ?? semanaParam ?? 1;
   const ultima = data?.ultimaConcluida;
-  const maxSemanaAnio =
-    ultima && anioActual === ultima.anioIso ? ultima.semanaIso : 52;
-  const puedeAvanzar =
-    !ultima || anioActual * 100 + semanaActual < ultima.yearWeek;
+  const maxSemanaAnio = ultima && anioActual === ultima.anioIso ? ultima.semanaIso : 52;
+  const puedeAvanzar = !ultima || anioActual * 100 + semanaActual < ultima.yearWeek;
 
   const moverSemana = (delta: -1 | 1) => {
     if (delta === -1) {
@@ -117,10 +167,69 @@ export function KpisPage() {
 
   const fichasVisibles = useMemo(() => {
     if (!data) return [];
-    if (deptoActivo === 'TODOS') return modoImpresion ? data.fichas : [];
+    if (deptoActivo === 'TODOS') return [];
     const deptoId = Number(deptoActivo);
     return data.fichas.filter((f) => f.departamentoId === deptoId);
-  }, [data, deptoActivo, modoImpresion]);
+  }, [data, deptoActivo]);
+
+  const hojasExportables = useMemo<HojaExportable[]>(() => {
+    if (!data) return [];
+    const lista: HojaExportable[] = [];
+    if (deptoActivo === 'TODOS') {
+      lista.push({
+        id: 'general:planta',
+        titulo: 'GRÁFICO DE CONTROL % SEMANAL',
+        tipo: 'planta',
+      });
+      lista.push({
+        id: 'general:csc',
+        titulo: 'GRÁFICO DE CONTROL % DE CALIDAD CSC',
+        tipo: 'csc',
+      });
+      for (const f of data.fichas) {
+        lista.push({
+          id: `${f.fichaId}:hoja1`,
+          titulo: `${f.nombre} · 1`,
+          tipo: 'hoja1',
+          ficha: f,
+        });
+        lista.push({
+          id: `${f.fichaId}:hoja2`,
+          titulo: `${f.nombre} · 2`,
+          tipo: 'hoja2',
+          ficha: f,
+        });
+      }
+      return lista;
+    }
+
+    for (const f of fichasVisibles) {
+      lista.push({
+        id: `${f.fichaId}:hoja1`,
+        titulo: `${f.nombre} · 1`,
+        tipo: 'hoja1',
+        ficha: f,
+      });
+      lista.push({
+        id: `${f.fichaId}:hoja2`,
+        titulo: `${f.nombre} · 2`,
+        tipo: 'hoja2',
+        ficha: f,
+      });
+    }
+    return lista;
+  }, [data, deptoActivo, fichasVisibles]);
+
+  const hojasAImprimir = useMemo(() => {
+    if (hojasSeleccionadas.length === 0) return hojasExportables;
+    const setIds = new Set(hojasSeleccionadas);
+    return hojasExportables.filter((h) => setIds.has(h.id));
+  }, [hojasExportables, hojasSeleccionadas]);
+
+  const abrirModalPdf = () => {
+    setHojasSeleccionadas(hojasExportables.map((h) => h.id));
+    setModalPdfOpen(true);
+  };
 
   if (juntaParam) {
     return (
@@ -131,7 +240,11 @@ export function KpisPage() {
   }
 
   return (
-    <section className={modoImpresion ? 'w-[960px] mx-auto space-y-4' : 'space-y-4'}>
+    <section
+      className={
+        modoImpresion ? 'w-[264mm] print:w-[264mm] mx-auto space-y-4 print:space-y-0' : 'space-y-4'
+      }
+    >
       {/* Encabezado Principal (estilo Registro) */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80 print:hidden">
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
@@ -148,7 +261,7 @@ export function KpisPage() {
         )}
       </div>
 
-      {/* Barra de filtros en una sola línea debajo del encabezado */}
+      {/* Barra de filtros y acciones */}
       <div className="bg-white rounded-xl border border-border p-3 shadow-xs flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap print:hidden">
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap min-w-0">
           {/* Selector de semana miércoles a martes */}
@@ -204,7 +317,7 @@ export function KpisPage() {
 
           <span className="hidden sm:inline-block h-5 w-px bg-slate-200 shrink-0" />
 
-          {/* Selector de departamento (si es Acabado muestra General + sus líneas L1, L2, etc.) */}
+          {/* Selector de departamento */}
           <select
             value={deptoActivo}
             disabled={loading || !data}
@@ -221,33 +334,32 @@ export function KpisPage() {
           </select>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={loading || !data}
-          onClick={handleExportarPdf}
-          className="h-9 px-3.5 text-xs font-semibold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
-        >
-          <Icon name="picture_as_pdf" size="16px" className="mr-1.5 text-rose-600" />
-          Exportar PDF
-        </Button>
-      </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon="dashboard"
+            disabled={loading || !data}
+            onClick={() => setModalJuntaOpen(true)}
+            className="h-9 px-3.5 text-xs font-semibold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            Generar junta
+          </Button>
 
-      {/* Encabezado exclusivo de impresión (solo cuando se imprime GENERAL) */}
-      {data && deptoActivo === 'TODOS' && (
-        <div className="hidden print:flex items-center justify-between border-b-2 border-slate-800 pb-1.5 mb-2">
-          <div>
-            <h1 className="text-lg font-black uppercase text-slate-900">
-              ANÁLISIS DEFECTOS DE CALIDAD — CUADRA
-            </h1>
-            <p className="text-[11px] text-slate-600">{data.semana.label}</p>
-          </div>
-          <span className="text-xs font-bold text-slate-800">
-            Semana {data.semana.semanaIso} · {data.semana.anioIso}
-          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading || !data || hojasExportables.length === 0}
+            onClick={abrirModalPdf}
+            className="h-9 px-3.5 text-xs font-semibold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <Icon name="picture_as_pdf" size="16px" className="mr-1.5 text-rose-600" />
+            Exportar PDF
+          </Button>
         </div>
-      )}
+      </div>
 
       {errorMsg && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -260,58 +372,311 @@ export function KpisPage() {
           Calculando KPIs y tendencias de la semana...
         </div>
       ) : data ? (
-        <>
-          {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en GENERAL) */}
-          {deptoActivo === 'TODOS' && (
-            <div className={modoImpresion ? 'space-y-4 break-after-page' : 'space-y-4'}>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 print:grid-cols-3">
-                <div className="bg-white rounded-xl border border-border p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Defectos Totales Planta
-                  </span>
-                  <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
-                    {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
-                  </p>
-                </div>
-                <div className="bg-white rounded-xl border border-border p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Producción Total Planta
-                  </span>
-                  <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
-                    {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
-                  </p>
-                </div>
-                <div className="bg-white rounded-xl border border-border p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Índice General de Defectos
-                  </span>
-                  <p className="text-2xl font-black font-codigo text-sky-700 mt-1">
-                    {data.resumenPlanta.indiceGeneralPct.toFixed(2)} %
-                  </p>
-                </div>
-              </div>
+        modoImpresion ? (
+          /* Vista de impresión con el mismo diseño definido en Junta */
+          <div className="space-y-4 print:space-y-0">
+            {hojasAImprimir.map((hoja, idx) => {
+              const esUltima = idx === hojasAImprimir.length - 1;
+              const wrapCls = esUltima ? '[&>article]:print:break-after-auto' : '';
 
-              <KpiGraficosControl
-                tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
-                tendenciaCsc={data.tendenciaCsc}
-              />
-            </div>
-          )}
+              if (hoja.tipo === 'planta') {
+                return (
+                  <div key={hoja.id} className={wrapCls}>
+                    <article
+                      className={`bg-white rounded-2xl border border-slate-200 p-4 space-y-4 print:min-h-[188mm] print:flex print:flex-col print:justify-between print:shadow-none print:border-slate-300 print:break-inside-avoid ${
+                        esUltima ? '' : 'print:break-after-page'
+                      }`}
+                    >
+                      <div className="grid grid-cols-3 items-center gap-2 border-b border-slate-100 pb-2">
+                        <h2 className="text-xl font-black uppercase tracking-tight text-slate-900 justify-self-start">
+                          GRÁFICO DE CONTROL % SEMANAL
+                        </h2>
+                        <div className="flex justify-center">
+                          <img
+                            src="/img/01_Cuadra.png"
+                            alt="Cuadra"
+                            className="h-8 w-auto object-contain"
+                          />
+                        </div>
+                        <span className="justify-self-end text-xl font-black tracking-tight text-slate-700 uppercase">
+                          Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                        </span>
+                      </div>
+                      <GraficoControlBandas
+                        titulo="Gráfico de Control % Semanal (Planta)"
+                        datos={data.tendenciaGeneralPlanta}
+                        chartKey="planta"
+                        alturaClass="h-[146mm]"
+                      />
+                    </article>
+                  </div>
+                );
+              }
 
-          {/* Fichas por Departamento */}
-          {fichasVisibles.length > 0 && (
-            <div className="space-y-6">
-              {fichasVisibles.map((ficha) => (
-                <KpiFichaDepartamentoCard
-                  key={ficha.fichaId}
-                  ficha={ficha}
-                  modoImpresion={modoImpresion}
+              if (hoja.tipo === 'csc') {
+                return (
+                  <div key={hoja.id} className={wrapCls}>
+                    <article
+                      className={`bg-white rounded-2xl border border-slate-200 p-4 space-y-4 print:min-h-[188mm] print:flex print:flex-col print:justify-between print:shadow-none print:border-slate-300 print:break-inside-avoid ${
+                        esUltima ? '' : 'print:break-after-page'
+                      }`}
+                    >
+                      <div className="grid grid-cols-3 items-center gap-2 border-b border-slate-100 pb-2">
+                        <h2 className="text-xl font-black uppercase tracking-tight text-slate-900 justify-self-start">
+                          GRÁFICO DE CONTROL % DE CALIDAD CSC
+                        </h2>
+                        <div className="flex justify-center">
+                          <img
+                            src="/img/01_Cuadra.png"
+                            alt="Cuadra"
+                            className="h-8 w-auto object-contain"
+                          />
+                        </div>
+                        <span className="justify-self-end text-xl font-black tracking-tight text-slate-700 uppercase">
+                          Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                        </span>
+                      </div>
+                      <GraficoControlBandas
+                        titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+                        datos={data.tendenciaCsc}
+                        chartKey="csc"
+                        alturaClass="h-[146mm]"
+                      />
+                    </article>
+                  </div>
+                );
+              }
+
+              if ((hoja.tipo === 'hoja1' || hoja.tipo === 'hoja2') && hoja.ficha) {
+                return (
+                  <div key={hoja.id} className={wrapCls}>
+                    <KpiFichaDepartamentoCard
+                      ficha={hoja.ficha}
+                      vista={hoja.tipo}
+                      modoImpresion={true}
+                    />
+                  </div>
+                );
+              }
+
+              return null;
+            })}
+          </div>
+        ) : (
+          <>
+            {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en GENERAL) */}
+            {deptoActivo === 'TODOS' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-white rounded-xl border border-border p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Defectos Totales Planta
+                    </span>
+                    <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
+                      {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded-xl border border-border p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Producción Total Planta
+                    </span>
+                    <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
+                      {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded-xl border border-border p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Índice General de Defectos
+                    </span>
+                    <p className="text-2xl font-black font-codigo text-sky-700 mt-1">
+                      {data.resumenPlanta.indiceGeneralPct.toFixed(2)} %
+                    </p>
+                  </div>
+                </div>
+
+                <KpiGraficosControl
+                  tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
+                  tendenciaCsc={data.tendenciaCsc}
                 />
-              ))}
-            </div>
-          )}
-        </>
+              </div>
+            )}
+
+            {/* Fichas por Departamento */}
+            {fichasVisibles.length > 0 && (
+              <div className="space-y-6">
+                {fichasVisibles.map((ficha) => (
+                  <KpiFichaDepartamentoCard
+                    key={ficha.fichaId}
+                    ficha={ficha}
+                    modoImpresion={false}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )
       ) : null}
+
+      {/* Modal: Selección visual de hojas para Exportar PDF */}
+      <Modal isOpen={modalPdfOpen} onClose={() => setModalPdfOpen(false)} size="5xl">
+        <ModalHeader
+          title={`Exportar PDF · ${
+            deptoActivo === 'TODOS'
+              ? 'GENERAL'
+              : (fichasVisibles[0]?.nombre.split('—')[0]?.trim() ?? 'DEPARTAMENTO')
+          }`}
+          onClose={() => setModalPdfOpen(false)}
+        />
+        <ModalBody className="space-y-3 text-xs text-slate-700">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-slate-600">
+              Selecciona las pantallas que deseas exportar en el PDF:
+            </p>
+            {hojasExportables.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setHojasSeleccionadas(
+                    hojasSeleccionadas.length === hojasExportables.length
+                      ? []
+                      : hojasExportables.map((h) => h.id),
+                  )
+                }
+                className="text-xs font-semibold text-marca-primario hover:underline cursor-pointer shrink-0"
+              >
+                {hojasSeleccionadas.length === hojasExportables.length
+                  ? 'Desmarcar todas'
+                  : 'Seleccionar todas'}
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[65vh] overflow-y-auto pr-1">
+            {data &&
+              hojasExportables.map((hoja, idx) => {
+                const checked = hojasSeleccionadas.includes(hoja.id);
+                const toggleHoja = () =>
+                  setHojasSeleccionadas((prev) =>
+                    prev.includes(hoja.id)
+                      ? prev.filter((id) => id !== hoja.id)
+                      : [...prev, hoja.id],
+                  );
+
+                return (
+                  <div
+                    key={hoja.id}
+                    onClick={toggleHoja}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleHoja();
+                      }
+                    }}
+                    className={`rounded-xl border-2 p-2.5 cursor-pointer transition-all ${
+                      checked
+                        ? 'border-marca-primario bg-marca-primario/5 shadow-xs'
+                        : 'border-slate-200 bg-slate-50/70 opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2 px-1">
+                      <label
+                        className="inline-flex items-center gap-2 cursor-pointer"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={toggleHoja}
+                          className="h-4 w-4 rounded border-slate-300 text-marca-primario focus:ring-marca-primario cursor-pointer"
+                        />
+                        <span className="text-xs font-black uppercase tracking-wide text-slate-900">
+                          {idx + 1}. {hoja.titulo}
+                        </span>
+                      </label>
+                    </div>
+
+                    <MiniPreviewHoja>
+                      {hoja.tipo === 'planta' && (
+                        <div className="bg-white p-5 space-y-3">
+                          <div className="grid grid-cols-3 items-center border-b border-slate-100 pb-2">
+                            <span className="text-lg font-black uppercase text-slate-900">
+                              GRÁFICO DE CONTROL % SEMANAL
+                            </span>
+                            <div className="flex justify-center">
+                              <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 w-auto" />
+                            </div>
+                            <span className="text-right text-lg font-black uppercase text-slate-700">
+                              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                            </span>
+                          </div>
+                          <GraficoControlBandas
+                            titulo="Gráfico de Control % Semanal (Planta)"
+                            datos={data.tendenciaGeneralPlanta}
+                            chartKey="planta"
+                            alturaClass="h-[460px]"
+                          />
+                        </div>
+                      )}
+                      {hoja.tipo === 'csc' && (
+                        <div className="bg-white p-5 space-y-3">
+                          <div className="grid grid-cols-3 items-center border-b border-slate-100 pb-2">
+                            <span className="text-lg font-black uppercase text-slate-900">
+                              GRÁFICO DE CONTROL % DE CALIDAD CSC
+                            </span>
+                            <div className="flex justify-center">
+                              <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 w-auto" />
+                            </div>
+                            <span className="text-right text-lg font-black uppercase text-slate-700">
+                              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                            </span>
+                          </div>
+                          <GraficoControlBandas
+                            titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+                            datos={data.tendenciaCsc}
+                            chartKey="csc"
+                            alturaClass="h-[460px]"
+                          />
+                        </div>
+                      )}
+                      {(hoja.tipo === 'hoja1' || hoja.tipo === 'hoja2') && hoja.ficha && (
+                        <KpiFichaDepartamentoCard
+                          ficha={hoja.ficha}
+                          vista={hoja.tipo}
+                          modoImpresion={true}
+                        />
+                      )}
+                    </MiniPreviewHoja>
+                  </div>
+                );
+              })}
+          </div>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="cancelar" onClick={() => setModalPdfOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="primary"
+            disabled={hojasSeleccionadas.length === 0}
+            onClick={() => {
+              setModalPdfOpen(false);
+              ejecutarImpresion();
+            }}
+          >
+            <Icon name="picture_as_pdf" size="15px" className="mr-1.5" />
+            Exportar PDF ({hojasSeleccionadas.length})
+          </Button>
+        </ModalFooter>
+      </Modal>
+
+      <GenerarJuntaModal
+        isOpen={modalJuntaOpen}
+        onClose={() => setModalJuntaOpen(false)}
+        anioIso={anioActual}
+        semanaIso={semanaActual}
+      />
     </section>
   );
 }

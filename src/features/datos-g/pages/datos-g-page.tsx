@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { GenerarJuntaModal } from '@/features/kpis/components/generar-junta-modal';
 import { ApiError } from '@/lib/api/http-client';
 import { datosGApi } from '../api/datos-g-api';
 import type {
@@ -15,7 +16,6 @@ import { CapturaProduccionModal } from '../components/captura-produccion-modal';
 import { ConfiguracionMetricasModal } from '../components/configuracion-metricas-modal';
 
 export function DatosGPage() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const anioParam = searchParams.get('anio');
@@ -40,6 +40,7 @@ export function DatosGPage() {
 
   const [modalProduccionOpen, setModalProduccionOpen] = useState(false);
   const [modalConfigOpen, setModalConfigOpen] = useState(false);
+  const [modalJuntaOpen, setModalJuntaOpen] = useState(false);
   const [semanasVentana, setSemanasVentana] = useState<number[] | undefined>(undefined);
 
   const cargarDatos = useCallback(async () => {
@@ -337,11 +338,7 @@ export function DatosGPage() {
                 size="sm"
                 icon="dashboard"
                 type="button"
-                onClick={() =>
-                  navigate(
-                    `/kpis?anio=${semanaObjetivo.anioIso}&semana=${semanaObjetivo.semanaIso}&junta=1`,
-                  )
-                }
+                onClick={() => setModalJuntaOpen(true)}
               >
                 Generar junta
               </Button>
@@ -393,6 +390,13 @@ export function DatosGPage() {
         lineaId={lineaActivaId}
         puedeConfigurar={capacidades.puedeConfigurarMetricas}
         onSaved={() => void cargarDatos()}
+      />
+
+      <GenerarJuntaModal
+        isOpen={modalJuntaOpen}
+        onClose={() => setModalJuntaOpen(false)}
+        anioIso={semanaObjetivo.anioIso}
+        semanaIso={semanaObjetivo.semanaIso}
       />
     </div>
   );

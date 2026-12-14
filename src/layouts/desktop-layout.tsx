@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router';
+import { Outlet, useSearchParams } from 'react-router';
 import { DesktopHeader } from './components/desktop-header';
 import { DesktopSidebar } from './components/desktop-sidebar';
 import { Footer } from './components/footer';
@@ -7,10 +7,15 @@ import { getNavigationByRole } from '@/config/navigation-config';
 
 export function DesktopLayout() {
   const { user } = useAuthSession();
+  const [searchParams] = useSearchParams();
   const navItems = getNavigationByRole(user?.rol?.codigo);
   // Si el usuario tiene 1 o menos rutas disponibles (ej. INSPECTOR que solo tiene /inspecciones),
   // no se muestra el sidebar para dejar la pantalla 100% limpia y dedicada a su módulo operativo.
   const mostrarSidebar = navItems.length > 1;
+
+  if (searchParams.get('junta') === '1') {
+    return <Outlet />;
+  }
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-cuadra-arena text-app-text print:block print:h-auto print:overflow-visible print:bg-white">

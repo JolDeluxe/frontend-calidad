@@ -1,10 +1,15 @@
-import { Outlet } from 'react-router';
+import { Outlet, useSearchParams } from 'react-router';
 import { MobileBottomNav } from './components/mobile-bottom-nav';
 import { MobileHeader } from './components/mobile-header';
 import { MobileSidebar } from './components/mobile-sidebar';
 import { Footer } from './components/footer';
 
 export function MobileLayout() {
+  const [searchParams] = useSearchParams();
+
+  if (searchParams.get('junta') === '1') {
+    return <Outlet />;
+  }
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-cuadra-arena text-app-text">
       <MobileHeader />

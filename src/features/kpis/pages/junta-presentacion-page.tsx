@@ -3,15 +3,44 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/toast';
+import { datosGApi } from '@/features/datos-g/api/datos-g-api';
+import type { AcumuladoSemanalResponse } from '@/features/datos-g/types/datos-g.types';
 import { kpisApi } from '../api/kpis-api';
+import { JuntaResumenPlantaSlide } from '../components/junta-resumen-planta-slide';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
-import { KpiGraficosControl } from '../components/kpi-graficos-control';
+import { GraficoControlBandas } from '../components/kpi-graficos-control';
 import { exportarJuntaAPowerPoint } from '../utils/exportar-junta-pptx';
 import type { KpiFichaDepartamento, KpisReporteResponse } from '../types/kpis.types';
 
+const IMAGENES_PORTADA = [
+  '/img/JUNTA/junta1.jpg',
+  '/img/JUNTA/junta2.jpg',
+  '/img/JUNTA/junta3.jpg',
+  '/img/JUNTA/junta4.jpg',
+];
+
+function obtenerPortadaSemana(anio: number, semana: number): string {
+  const key = `junta_portada_${anio}_${semana}`;
+  try {
+    const guardada = localStorage.getItem(key);
+    if (guardada && IMAGENES_PORTADA.includes(guardada)) {
+      return guardada;
+    }
+    const elegida =
+      IMAGENES_PORTADA[Math.floor(Math.random() * IMAGENES_PORTADA.length)] ?? IMAGENES_PORTADA[0]!;
+    localStorage.setItem(key, elegida);
+    return elegida;
+  } catch {
+    return IMAGENES_PORTADA[0]!;
+  }
+}
+
 type Diapositiva =
-  | { id: string; titulo: string; tipo: 'general' }
-  | { id: string; titulo: string; tipo: 'hoja1' | 'hoja2'; ficha: KpiFichaDepartamento };
+  | { id: string; titulo: string; tipo: 'portada' }
+  | { id: string; titulo: string; tipo: 'hoja1' | 'hoja2'; ficha: KpiFichaDepartamento }
+  | { id: string; titulo: string; tipo: 'csc' }
+  | { id: string; titulo: string; tipo: 'resumenPlanta' }
+  | { id: string; titulo: string; tipo: 'semanalPlanta' };
 
 export function JuntaPresentacionPage() {
   const [searchParams] = useSearchParams();
@@ -19,8 +48,19 @@ export function JuntaPresentacionPage() {
 
   const anioParam = Number(searchParams.get('anio')) || undefined;
   const semanaParam = Number(searchParams.get('semana')) || undefined;
+  const acumSemanasParam = searchParams.get('acumSemanas') || '';
+
+  const acumSemanas = useMemo(() => {
+    if (!acumSemanasParam) return undefined;
+    const nums = acumSemanasParam
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    return nums.length > 0 ? nums : undefined;
+  }, [acumSemanasParam]);
 
   const [data, setData] = useState<KpisReporteResponse | null>(null);
+  const [acumuladoData, setAcumuladoData] = useState<AcumuladoSemanalResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [indice, setIndice] = useState(0);
@@ -34,11 +74,15 @@ export function JuntaPresentacionPage() {
     try {
       setLoading(true);
       setErrorMsg(null);
-      const res = await kpisApi.getSemana({
-        anioIso: anioParam,
-        semanaIso: semanaParam,
-      });
-      setData(res);
+      const [kpiRes, acumRes] = await Promise.all([
+        kpisApi.getSemana({
+          anioIso: anioParam,
+          semanaIso: semanaParam,
+        }),
+        datosGApi.getAcumuladoSemanal(anioParam, semanaParam, undefined, acumSemanas),
+      ]);
+      setData(kpiRes);
+      setAcumuladoData(acumRes);
       setIndice(0);
     } catch (err) {
       console.error('Error al cargar presentación de junta:', err);
@@ -46,37 +90,60 @@ export function JuntaPresentacionPage() {
     } finally {
       setLoading(false);
     }
-  }, [anioParam, semanaParam]);
+  }, [anioParam, semanaParam, acumSemanas]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
 
+  const portadaImg = useMemo(() => {
+    const anio = data?.semana.anioIso ?? anioParam ?? new Date().getFullYear();
+    const sem = data?.semana.semanaIso ?? semanaParam ?? 1;
+    return obtenerPortadaSemana(anio, sem);
+  }, [data?.semana.anioIso, data?.semana.semanaIso, anioParam, semanaParam]);
+
   const diapositivas = useMemo<Diapositiva[]>(() => {
     if (!data) return [];
     const lista: Diapositiva[] = [
       {
-        id: 'GENERAL',
-        titulo: 'GENERAL · Resumen de Planta y CSC',
-        tipo: 'general',
+        id: 'PORTADA',
+        titulo: 'PORTADA',
+        tipo: 'portada',
       },
     ];
     for (const ficha of data.fichas) {
       lista.push({
         id: `${ficha.fichaId}:1`,
-        titulo: `${ficha.nombre} · Resumen y Defectos`,
+        titulo: `${ficha.nombre} · 1`,
         tipo: 'hoja1',
         ficha,
       });
       lista.push({
         id: `${ficha.fichaId}:2`,
-        titulo: `${ficha.nombre} · Tendencia y Top 10`,
+        titulo: `${ficha.nombre} · 2`,
         tipo: 'hoja2',
         ficha,
       });
     }
+    lista.push({
+      id: 'CSC',
+      titulo: 'CONTROL % CALIDAD CSC',
+      tipo: 'csc',
+    });
+    if (acumuladoData) {
+      lista.push({
+        id: 'RESUMEN_PLANTA',
+        titulo: 'RESUMEN DE DEFECTOS EN PLANTA',
+        tipo: 'resumenPlanta',
+      });
+    }
+    lista.push({
+      id: 'SEMANAL_PLANTA',
+      titulo: 'CONTROL % SEMANAL',
+      tipo: 'semanalPlanta',
+    });
     return lista;
-  }, [data]);
+  }, [data, acumuladoData]);
 
   const totalSlides = diapositivas.length;
   const slideActual = diapositivas[indice] ?? null;
@@ -121,8 +188,8 @@ export function JuntaPresentacionPage() {
       setTimeout(() => {
         window.print();
         setModoImpresion(false);
-      }, 200);
-    }, 300);
+      }, 250);
+    }, 320);
   };
 
   const handleExportarPptx = async () => {
@@ -130,9 +197,16 @@ export function JuntaPresentacionPage() {
     setExportandoPptx(true);
     setModoPptx(true);
     try {
-      await new Promise((r) => setTimeout(r, 380));
+      await new Promise((r) => setTimeout(r, 420));
       if (!pptxStageRef.current) return;
-      await exportarJuntaAPowerPoint(data, pptxStageRef.current);
+      await exportarJuntaAPowerPoint({
+        data,
+        acumuladoData,
+        semanasAcumulado:
+          acumSemanas ?? acumuladoData?.ventanaCuatroSemanas.map((s) => s.semanaIso) ?? [],
+        portadaUrl: portadaImg,
+        raizDom: pptxStageRef.current,
+      });
       toast.success('Presentación PowerPoint (.pptx) generada.');
     } catch (err) {
       console.error('Error al exportar PPTX:', err);
@@ -143,101 +217,136 @@ export function JuntaPresentacionPage() {
     }
   };
 
-  const renderSlide = (slide: Diapositiva) => {
+  const cerrarJunta = () => {
+    navigate(
+      data
+        ? `/datos-g?anio=${data.semana.anioIso}&semana=${data.semana.semanaIso}`
+        : '/datos-g',
+    );
+  };
+
+  const semanasTabla =
+    acumSemanas ?? acumuladoData?.ventanaCuatroSemanas.map((s) => s.semanaIso) ?? [];
+
+  const renderSlide = (slide: Diapositiva, paraPptx = false) => {
     if (!data) return null;
-    if (slide.tipo === 'general') {
+
+    if (slide.tipo === 'portada') {
       return (
-        <article className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5 shadow-xl print:shadow-none print:border-slate-300 print:break-after-page">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-slate-900">
-                JUNTA SEMANAL DE CALIDAD · GENERAL
-              </h2>
-              <p className="text-xs font-medium text-slate-500">{data.semana.label}</p>
+        <article className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white min-h-[76vh] print:min-h-[188mm] flex items-center justify-center shadow-xl print:shadow-none print:border-slate-300 print:break-inside-avoid print:break-after-page">
+          <img
+            src={portadaImg}
+            alt="Portada Junta Calidad"
+            className="absolute inset-0 h-full w-full object-cover opacity-35"
+          />
+          <div className="relative z-10 flex flex-col items-center text-center px-8 py-12 rounded-3xl bg-white/80 backdrop-blur-xs shadow-sm border border-white/80">
+            <img
+              src="/img/01_Cuadra.png"
+              alt="Cuadra"
+              className="h-20 sm:h-28 w-auto object-contain mb-4"
+            />
+            <h1 className="text-3xl sm:text-5xl font-black tracking-[0.22em] text-slate-900 uppercase">
+              CALIDAD
+            </h1>
+            <p className="mt-3 text-base sm:text-xl font-bold uppercase tracking-wider text-slate-700">
+              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+            </p>
+            <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
+              {data.semana.label}
+            </p>
+          </div>
+        </article>
+      );
+    }
+
+    if (slide.tipo === 'csc') {
+      return (
+        <article className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xl print:min-h-[188mm] print:flex print:flex-col print:justify-between print:shadow-none print:border-slate-300 print:p-4 print:break-inside-avoid print:break-after-page">
+          <div className="grid grid-cols-3 items-center gap-2 border-b border-slate-100 pb-3 print:pb-2">
+            <h2 className="text-lg sm:text-2xl font-black uppercase tracking-tight text-slate-900 justify-self-start">
+              GRÁFICO DE CONTROL % DE CALIDAD CSC
+            </h2>
+            <div className="flex justify-center">
+              <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 sm:h-8 w-auto object-contain" />
             </div>
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
+            <span className="justify-self-end text-lg sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
               Semana {data.semana.semanaIso} · {data.semana.anioIso}
             </span>
           </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Defectos Totales Planta
-              </span>
-              <p className="text-3xl font-black font-codigo text-slate-900 mt-1 tabular-nums">
-                {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Producción Total Planta
-              </span>
-              <p className="text-3xl font-black font-codigo text-slate-900 mt-1 tabular-nums">
-                {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Índice General de Defectos
-              </span>
-              <p className="text-3xl font-black font-codigo text-[#1e4f9c] mt-1 tabular-nums">
-                {data.resumenPlanta.indiceGeneralPct.toFixed(2)} %
-              </p>
-            </div>
-          </div>
-
-          <KpiGraficosControl
-            tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
-            tendenciaCsc={data.tendenciaCsc}
+          <GraficoControlBandas
+            titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+            datos={data.tendenciaCsc}
+            chartKey="csc"
+            alturaClass={modoImpresion ? 'h-[146mm]' : paraPptx ? 'h-[430px]' : 'h-[60vh] min-h-[360px]'}
           />
         </article>
       );
     }
 
-    return (
-      <KpiFichaDepartamentoCard
-        ficha={slide.ficha}
-        vista={slide.tipo}
-        modoImpresion={modoImpresion || modoPptx}
-      />
-    );
+    if (slide.tipo === 'resumenPlanta' && acumuladoData) {
+      return (
+        <JuntaResumenPlantaSlide
+          acumuladoData={acumuladoData}
+          semanasAcumulado={semanasTabla}
+        />
+      );
+    }
+
+    if (slide.tipo === 'semanalPlanta') {
+      return (
+        <article className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xl print:min-h-[188mm] print:flex print:flex-col print:justify-between print:shadow-none print:border-slate-300 print:p-4 print:break-inside-avoid">
+          <div className="grid grid-cols-3 items-center gap-2 border-b border-slate-100 pb-3 print:pb-2">
+            <h2 className="text-lg sm:text-2xl font-black uppercase tracking-tight text-slate-900 justify-self-start">
+              GRÁFICO DE CONTROL % SEMANAL
+            </h2>
+            <div className="flex justify-center">
+              <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 sm:h-8 w-auto object-contain" />
+            </div>
+            <span className="justify-self-end text-lg sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
+              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+            </span>
+          </div>
+          <GraficoControlBandas
+            titulo="Gráfico de Control % Semanal (Planta)"
+            datos={data.tendenciaGeneralPlanta}
+            chartKey="planta"
+            alturaClass={modoImpresion ? 'h-[146mm]' : paraPptx ? 'h-[430px]' : 'h-[60vh] min-h-[360px]'}
+          />
+        </article>
+      );
+    }
+
+    if (slide.tipo === 'hoja1' || slide.tipo === 'hoja2') {
+      return (
+        <KpiFichaDepartamentoCard
+          ficha={slide.ficha}
+          vista={slide.tipo}
+          modoImpresion={modoImpresion || paraPptx}
+          modoPptx={paraPptx}
+        />
+      );
+    }
+
+    return null;
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-900 flex flex-col print:bg-white print:min-h-0">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900 text-slate-900 flex flex-col print:static print:inset-auto print:overflow-visible print:bg-white print:min-h-0">
       {/* Barra superior estilo PowerPoint (oculta al imprimir) */}
-      <header className="print:hidden sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 py-2.5 text-white">
-        <div className="max-w-[1360px] mx-auto flex items-center justify-between gap-3 flex-wrap">
+      <header className="print:hidden sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 py-2 text-white">
+        <div className="w-full flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                navigate(
-                  data
-                    ? `/datos-g?anio=${data.semana.anioIso}&semana=${data.semana.semanaIso}`
-                    : '/datos-g',
-                )
-              }
-              className="text-slate-200 hover:bg-slate-800 hover:text-white cursor-pointer"
-            >
-              <Icon name="arrow_back" size="16px" className="mr-1" />
-              Datos G
-            </Button>
-            <span className="h-5 w-px bg-slate-800" />
-            <div className="text-xs sm:text-sm font-bold tracking-wide uppercase text-slate-100">
-              Presentación Junta de Calidad
-              {data && (
-                <span className="ml-2 font-normal text-slate-400">
-                  · Semana {data.semana.semanaIso} ({data.semana.anioIso})
-                </span>
-              )}
-            </div>
+            <span className="text-xs sm:text-sm font-black tracking-wider uppercase text-white">
+              JUNTA CALIDAD
+            </span>
+            {data && (
+              <span className="text-xs font-medium text-slate-400">
+                · Semana {data.semana.semanaIso} ({data.semana.anioIso})
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {totalSlides > 0 && (
               <>
                 <select
@@ -311,13 +420,23 @@ export function JuntaPresentacionPage() {
               <Icon name="picture_as_pdf" size="15px" className="mr-1.5 text-rose-600" />
               Exportar PDF
             </Button>
+
+            <button
+              type="button"
+              onClick={cerrarJunta}
+              title="Cerrar junta"
+              aria-label="Cerrar junta"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:bg-rose-600 hover:border-rose-500 hover:text-white transition-colors cursor-pointer"
+            >
+              <Icon name="close" size="18px" />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Escenario de diapositivas */}
-      <main className="flex-1 flex items-start justify-center p-4 sm:p-6 print:p-0 print:block">
-        <div className={modoImpresion ? 'w-[960px] mx-auto' : 'w-full max-w-[1320px]'}>
+      {/* Escenario de diapositivas a tamaño completo */}
+      <main className="flex-1 w-full flex items-stretch justify-center p-3 sm:p-5 print:p-0 print:block">
+        <div className={modoImpresion ? 'w-[264mm] print:w-[264mm] mx-auto' : 'w-full'}>
           {errorMsg && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800">
               {errorMsg}
@@ -349,7 +468,7 @@ export function JuntaPresentacionPage() {
         >
           {diapositivas.map((slide) => (
             <div key={`pptx-${slide.id}`} data-pptx-slide={slide.id}>
-              {renderSlide(slide)}
+              {renderSlide(slide, true)}
             </div>
           ))}
         </div>

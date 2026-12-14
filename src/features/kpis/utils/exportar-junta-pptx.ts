@@ -1,10 +1,19 @@
 import PptxGenJS from 'pptxgenjs';
+import type { AcumuladoSemanalResponse } from '../../datos-g/types/datos-g.types';
 import type { KpiFichaDepartamento, KpisReporteResponse } from '../types/kpis.types';
 
 interface ImagenGrafica {
   dataUrl: string;
   width: number;
   height: number;
+}
+
+export interface ExportarJuntaPptxOptions {
+  data: KpisReporteResponse;
+  acumuladoData: AcumuladoSemanalResponse | null;
+  semanasAcumulado: number[];
+  portadaUrl: string;
+  raizDom: HTMLElement;
 }
 
 const FONT = 'Arial';
@@ -15,7 +24,24 @@ const COLOR_SLATE_900 = '0F172A';
 const COLOR_SLATE_700 = '334155';
 const COLOR_SLATE_500 = '64748B';
 const COLOR_SLATE_200 = 'E2E8F0';
+const COLOR_SLATE_100 = 'F1F5F9';
 const COLOR_SLATE_50 = 'F8FAFC';
+
+async function cargarImagenDataUrl(url: string): Promise<string | null> {
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 
 async function capturarSvgGrafica(
   raiz: HTMLElement,
@@ -60,10 +86,35 @@ async function capturarSvgGrafica(
       image.src = url;
     });
 
+    // Extraer leyenda HTML de Recharts (si existe) para incluirla en la imagen del PPTX
+    const legendItems = Array.from(
+      contEl?.querySelectorAll<HTMLLIElement>('.recharts-legend-wrapper li.recharts-legend-item') ?? [],
+    )
+      .map((li) => {
+        const iconEl = li.querySelector<SVGElement>('.recharts-legend-icon');
+        const innerShape = iconEl?.querySelector<SVGElement>('path, circle, rect') ?? iconEl;
+        const labelEl = li.querySelector<HTMLElement>('.recharts-legend-item-text');
+        const labelColor = labelEl ? labelEl.style.color || getComputedStyle(labelEl).color : '';
+        const iconFill =
+          innerShape?.getAttribute('fill') ||
+          innerShape?.style.fill ||
+          (innerShape ? getComputedStyle(innerShape).fill : '');
+        const color =
+          (iconFill && iconFill !== 'none' ? iconFill : '') ||
+          (labelColor && labelColor !== 'none' ? labelColor : '') ||
+          '#1e4f9c';
+        const text = (labelEl?.textContent || '').trim();
+        return text ? { color, text } : null;
+      })
+      .filter((x): x is { color: string; text: string } => x !== null);
+
+    const legendHeight = legendItems.length > 0 ? 24 : 0;
+    const totalHeight = height + legendHeight;
+
     const scale = 3;
     const canvas = document.createElement('canvas');
     canvas.width = width * scale;
-    canvas.height = height * scale;
+    canvas.height = totalHeight * scale;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
@@ -72,10 +123,32 @@ async function capturarSvgGrafica(
     ctx.scale(scale, scale);
     ctx.drawImage(img, 0, 0, width, height);
 
+    if (legendItems.length > 0) {
+      ctx.font = '600 10px Arial, Helvetica, sans-serif';
+      ctx.textBaseline = 'middle';
+      const itemWidths = legendItems.map((it) => 12 + ctx.measureText(it.text).width);
+      const gap = 14;
+      const totalLegendWidth =
+        itemWidths.reduce((acc, w) => acc + w, 0) + gap * Math.max(0, legendItems.length - 1);
+      let cursorX = Math.max(8, (width - totalLegendWidth) / 2);
+      const centerY = height + 10;
+
+      legendItems.forEach((it, idx) => {
+        ctx.beginPath();
+        ctx.arc(cursorX + 4, centerY, 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = it.color;
+        ctx.fill();
+
+        ctx.fillStyle = it.color;
+        ctx.fillText(it.text, cursorX + 11, centerY + 0.5);
+        cursorX += (itemWidths[idx] ?? 40) + gap;
+      });
+    }
+
     return {
       dataUrl: canvas.toDataURL('image/png'),
       width,
-      height,
+      height: totalHeight,
     };
   } finally {
     URL.revokeObjectURL(url);
@@ -88,14 +161,15 @@ function agregarEncabezadoSlide(
   titulo: string,
   subtitulo: string | null,
   semanaTexto: string,
+  logoDataUrl: string | null,
 ) {
   slide.addText(titulo.toUpperCase(), {
     x: 0.45,
     y: 0.28,
-    w: 8.6,
+    w: 5.2,
     h: 0.42,
     fontFace: FONT,
-    fontSize: 20,
+    fontSize: 19,
     bold: true,
     color: COLOR_SLATE_900,
     margin: 0,
@@ -105,23 +179,34 @@ function agregarEncabezadoSlide(
     slide.addText(subtitulo, {
       x: 0.45,
       y: 0.68,
-      w: 8.6,
+      w: 5.2,
       h: 0.24,
       fontFace: FONT,
-      fontSize: 10,
+      fontSize: 9.5,
       color: COLOR_SLATE_500,
       margin: 0,
     });
   }
 
+  if (logoDataUrl) {
+    slide.addImage({
+      data: logoDataUrl,
+      x: 5.9,
+      y: 0.22,
+      w: 1.53,
+      h: 0.48,
+      sizing: { type: 'contain', w: 1.53, h: 0.48 },
+    });
+  }
+
   slide.addText(semanaTexto.toUpperCase(), {
-    x: 9.1,
+    x: 7.6,
     y: 0.28,
-    w: 3.78,
+    w: 5.28,
     h: 0.42,
     align: 'right',
     fontFace: FONT,
-    fontSize: 18,
+    fontSize: 17,
     bold: true,
     color: COLOR_SLATE_700,
     margin: 0,
@@ -253,102 +338,386 @@ function construirNombreArchivoJunta(data: KpisReporteResponse): string {
   return `SEMANA ${semanaIso} DEL ${anioIso}.pptx`;
 }
 
-export async function exportarJuntaAPowerPoint(
-  data: KpisReporteResponse,
-  raizDom: HTMLElement,
-): Promise<void> {
+export async function exportarJuntaAPowerPoint({
+  data,
+  acumuladoData,
+  semanasAcumulado,
+  portadaUrl,
+  raizDom,
+}: ExportarJuntaPptxOptions): Promise<void> {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'Sistema de Calidad Cuadra';
   pptx.title = `Junta de Calidad · Semana ${data.semana.semanaIso} · ${data.semana.anioIso}`;
 
   const semanaTexto = `Semana ${data.semana.semanaIso} · ${data.semana.anioIso}`;
-
-  // ── Diapositiva 1: GENERAL ────────────────────────────────────────────────
-  const slideGen = pptx.addSlide();
-  slideGen.background = { color: 'FFFFFF' };
-  agregarEncabezadoSlide(
-    slideGen,
-    pptx,
-    'Junta Semanal de Calidad · General',
-    data.semana.label,
-    semanaTexto,
-  );
-
-  agregarCardSimple(slideGen, pptx, {
-    x: 0.45,
-    y: 1.15,
-    w: 3.98,
-    h: 1.05,
-    etiqueta: 'Defectos Totales Planta',
-    valor: data.resumenPlanta.defectosTotales.toLocaleString('es-MX'),
-    bg: 'FFFFFF',
-  });
-  agregarCardSimple(slideGen, pptx, {
-    x: 4.67,
-    y: 1.15,
-    w: 3.98,
-    h: 1.05,
-    etiqueta: 'Producción Total Planta',
-    valor: data.resumenPlanta.produccionTotal.toLocaleString('es-MX'),
-    bg: 'FFFFFF',
-  });
-  agregarCardSimple(slideGen, pptx, {
-    x: 8.9,
-    y: 1.15,
-    w: 3.98,
-    h: 1.05,
-    etiqueta: 'Índice General de Defectos',
-    valor: `${data.resumenPlanta.indiceGeneralPct.toFixed(2)} %`,
-    colorValor: COLOR_NAVY,
-    bg: 'FFFFFF',
-  });
-
-  const [imgPlanta, imgCsc] = await Promise.all([
-    capturarSvgGrafica(raizDom, 'GENERAL', 'planta', '#1e293b'),
-    capturarSvgGrafica(raizDom, 'GENERAL', 'csc', '#1e293b'),
+  const [logoDataUrl, portadaDataUrl] = await Promise.all([
+    cargarImagenDataUrl('/img/01_Cuadra.png'),
+    cargarImagenDataUrl(portadaUrl),
   ]);
 
-  const darkBoxes = [
-    { x: 0.45, titulo: 'Gráfico de Control % Semanal (Planta)', img: imgPlanta },
-    { x: 6.77, titulo: 'Gráfico de Control % de Calidad CSC (Adorno)', img: imgCsc },
-  ];
-  for (const box of darkBoxes) {
-    slideGen.addShape(pptx.ShapeType.roundRect, {
-      x: box.x,
-      y: 2.42,
-      w: 6.1,
-      h: 4.65,
-      rectRadius: 0.1,
-      fill: { color: '1E293B' },
-      line: { color: '334155', width: 1 },
+  // ── Diapositiva 1: PORTADA ────────────────────────────────────────────────
+  const slidePortada = pptx.addSlide();
+  slidePortada.background = { color: 'FFFFFF' };
+  if (portadaDataUrl) {
+    slidePortada.addImage({
+      data: portadaDataUrl,
+      x: 0,
+      y: 0,
+      w: 13.333,
+      h: 7.5,
+      sizing: { type: 'cover', w: 13.333, h: 7.5 },
     });
-    slideGen.addText(box.titulo.toUpperCase(), {
-      x: box.x + 0.2,
-      y: 2.58,
-      w: 5.7,
-      h: 0.3,
+  }
+  slidePortada.addShape(pptx.ShapeType.rect, {
+    x: 0,
+    y: 0,
+    w: 13.333,
+    h: 7.5,
+    fill: { color: 'FFFFFF', transparency: 30 },
+    line: { type: 'none' },
+  });
+  if (logoDataUrl) {
+    slidePortada.addImage({
+      data: logoDataUrl,
+      x: 4.91,
+      y: 2.2,
+      w: 3.5,
+      h: 1.05,
+      sizing: { type: 'contain', w: 3.5, h: 1.05 },
+    });
+  } else {
+    slidePortada.addText('CUADRA', {
+      x: 2.0,
+      y: 2.35,
+      w: 9.333,
+      h: 0.7,
+      align: 'center',
       fontFace: FONT,
-      fontSize: 10.5,
+      fontSize: 34,
       bold: true,
-      color: 'FFFFFF',
-      margin: 0,
+      color: COLOR_SLATE_900,
     });
-    agregarImagenContenida(slideGen, box.img, {
-      x: box.x + 0.15,
-      y: 2.95,
-      w: 5.8,
-      h: 3.95,
-    });
+  }
+  slidePortada.addText('CALIDAD', {
+    x: 2.0,
+    y: 3.55,
+    w: 9.333,
+    h: 0.65,
+    align: 'center',
+    fontFace: FONT,
+    fontSize: 32,
+    bold: true,
+    charSpacing: 6,
+    color: COLOR_SLATE_900,
+    margin: 0,
+  });
+  slidePortada.addText(semanaTexto.toUpperCase(), {
+    x: 2.0,
+    y: 4.35,
+    w: 9.333,
+    h: 0.38,
+    align: 'center',
+    fontFace: FONT,
+    fontSize: 16,
+    bold: true,
+    color: COLOR_SLATE_700,
+    margin: 0,
+  });
+  slidePortada.addText(data.semana.label, {
+    x: 2.0,
+    y: 4.78,
+    w: 9.333,
+    h: 0.32,
+    align: 'center',
+    fontFace: FONT,
+    fontSize: 12,
+    color: COLOR_SLATE_500,
+    margin: 0,
+  });
+
+  // ── Diapositivas 2..19: 2 por Departamento ────────────────────────────────
+  for (const ficha of data.fichas) {
+    await agregarDiapositivasDepartamento(pptx, ficha, raizDom, semanaTexto, logoDataUrl);
   }
 
-  // ── 2 Diapositivas por Departamento ───────────────────────────────────────
-  for (const ficha of data.fichas) {
-    await agregarDiapositivasDepartamento(pptx, ficha, raizDom, semanaTexto);
-  }
+  // ── Diapositiva 20: GRÁFICO DE CONTROL % DE CALIDAD CSC ───────────────────
+  const slideCsc = pptx.addSlide();
+  slideCsc.background = { color: 'FFFFFF' };
+  agregarEncabezadoSlide(
+    slideCsc,
+    pptx,
+    'Gráfico de Control % de Calidad CSC',
+    data.semana.label,
+    semanaTexto,
+    logoDataUrl,
+  );
+  const imgCsc = await capturarSvgGrafica(raizDom, 'CSC', 'csc', '#ffffff');
+  agregarSlideGraficoControlUnico(
+    slideCsc,
+    pptx,
+    'Gráfico de Control % de Calidad CSC (Adorno)',
+    imgCsc,
+  );
+
+  // ── Diapositiva 21: RESUMEN DE DEFECTOS EN PLANTA ─────────────────────────
+  const slideResumen = pptx.addSlide();
+  slideResumen.background = { color: 'FFFFFF' };
+  agregarEncabezadoSlide(
+    slideResumen,
+    pptx,
+    'Resumen de Defectos en Planta',
+    data.semana.label,
+    semanaTexto,
+    logoDataUrl,
+  );
+  agregarTablaResumenPlanta(slideResumen, acumuladoData, semanasAcumulado);
+
+  // ── Diapositiva 22: GRÁFICO DE CONTROL % SEMANAL ──────────────────────────
+  const slideSemanal = pptx.addSlide();
+  slideSemanal.background = { color: 'FFFFFF' };
+  agregarEncabezadoSlide(
+    slideSemanal,
+    pptx,
+    'Gráfico de Control % Semanal',
+    data.semana.label,
+    semanaTexto,
+    logoDataUrl,
+  );
+  const imgPlanta = await capturarSvgGrafica(raizDom, 'SEMANAL_PLANTA', 'planta', '#ffffff');
+  agregarSlideGraficoControlUnico(
+    slideSemanal,
+    pptx,
+    'Gráfico de Control % Semanal (Planta)',
+    imgPlanta,
+  );
 
   await pptx.writeFile({
     fileName: construirNombreArchivoJunta(data),
+  });
+}
+
+function agregarSlideGraficoControlUnico(
+  slide: PptxGenJS.Slide,
+  pptx: PptxGenJS,
+  tituloCard: string,
+  img: ImagenGrafica | null,
+) {
+  slide.addShape(pptx.ShapeType.roundRect, {
+    x: 0.45,
+    y: 1.12,
+    w: 12.43,
+    h: 5.95,
+    rectRadius: 0.12,
+    fill: { color: 'FFFFFF' },
+    line: { color: COLOR_SLATE_200, width: 1 },
+  });
+  slide.addText(tituloCard.toUpperCase(), {
+    x: 0.7,
+    y: 1.32,
+    w: 11.9,
+    h: 0.34,
+    fontFace: FONT,
+    fontSize: 11,
+    bold: true,
+    color: COLOR_SLATE_500,
+    margin: 0,
+  });
+  agregarImagenContenida(slide, img, {
+    x: 0.65,
+    y: 1.74,
+    w: 12.03,
+    h: 5.12,
+  });
+}
+
+function agregarTablaResumenPlanta(
+  slide: PptxGenJS.Slide,
+  acumuladoData: AcumuladoSemanalResponse | null,
+  semanasAcumulado: number[],
+) {
+  if (!acumuladoData) {
+    slide.addText('Sin información de acumulado semanal disponible.', {
+      x: 0.45,
+      y: 2.2,
+      w: 12.43,
+      h: 0.5,
+      align: 'center',
+      fontFace: FONT,
+      fontSize: 12,
+      color: COLOR_SLATE_500,
+    });
+    return;
+  }
+
+  const semanasSorted = [...semanasAcumulado].sort((a, b) => a - b);
+  const textoSemanas =
+    semanasSorted.length > 0 ? `S${semanasSorted.join(', S')}` : 'Ventana';
+
+  const headerStyle = {
+    bold: true,
+    fontSize: 8.5,
+    fontFace: FONT,
+    color: COLOR_SLATE_900,
+    fill: { color: COLOR_SLATE_100 },
+    align: 'center' as const,
+    valign: 'middle' as const,
+    border: { type: 'solid' as const, pt: 0.75, color: COLOR_SLATE_200 },
+  };
+
+  const semObjNum = acumuladoData.semanaObjetivo.semanaIso;
+  const semAntNum = acumuladoData.semanaAnterior.semanaIso;
+
+  const rows: PptxGenJS.TableRow[] = [
+    [
+      { text: 'DEPARTAMENTO', options: { ...headerStyle, align: 'left', rowspan: 2 } },
+      { text: 'PRODUCCIÓN', options: { ...headerStyle, rowspan: 2 } },
+      { text: 'DEF. (PRS)', options: { ...headerStyle, rowspan: 2 } },
+      {
+        text: `% DEFECTOS\nSEM. ${semObjNum}`,
+        options: {
+          ...headerStyle,
+          fill: { color: 'E8EEF7' },
+          color: COLOR_NAVY,
+          rowspan: 2,
+        },
+      },
+      { text: `ACUMULADO\n(${textoSemanas})`, options: { ...headerStyle, rowspan: 2 } },
+      { text: 'META %', options: { ...headerStyle, rowspan: 2 } },
+      {
+        text: `TOP 3 DEFECTOS (SEM. ${semObjNum} / ANT. SEM. ${semAntNum} · PRS)`,
+        options: { ...headerStyle, fontSize: 8, colspan: 3 },
+      },
+    ],
+    [
+      { text: '#1', options: { ...headerStyle, fontSize: 8 } },
+      { text: '#2', options: { ...headerStyle, fontSize: 8 } },
+      { text: '#3', options: { ...headerStyle, fontSize: 8 } },
+    ],
+  ];
+
+  const baseCell = {
+    fontFace: FONT,
+    fontSize: 8.5,
+    color: COLOR_SLATE_900,
+    valign: 'middle' as const,
+    border: { type: 'solid' as const, pt: 0.5, color: COLOR_SLATE_200 },
+  };
+
+  for (const dep of acumuladoData.departamentos) {
+    const superaActual = dep.cumpleMetaActual === false;
+    const pctColor =
+      dep.cumpleMetaActual === true
+        ? { fill: { color: 'ECFDF5' }, color: '15803D', bold: true }
+        : superaActual
+          ? { fill: { color: 'FFF1F2' }, color: 'BE123C', bold: true }
+          : { fill: { color: 'FFFFFF' }, color: COLOR_SLATE_700, bold: true };
+
+    const acumColor =
+      dep.acumulado.cumpleMetaAcumulado === true
+        ? '15803D'
+        : dep.acumulado.cumpleMetaAcumulado === false
+          ? 'BE123C'
+          : COLOR_SLATE_700;
+
+    const topCeldas = [0, 1, 2].map((idx) => {
+      const top = superaActual ? dep.topDefectos[idx] : undefined;
+      if (!top) {
+        return {
+          text: '',
+          options: { ...baseCell },
+        };
+      }
+      return {
+        text: `${top.nombre}\n${top.paresActual} / ${top.paresAnterior} prs`,
+        options: { ...baseCell, fontSize: 7.5, bold: true, color: COLOR_SLATE_900, align: 'left' as const },
+      };
+    });
+
+    rows.push([
+      { text: dep.nombre, options: { ...baseCell, bold: true, align: 'left' } },
+      {
+        text: dep.produccionActual !== null ? dep.produccionActual.toLocaleString('es-MX') : '—',
+        options: { ...baseCell, align: 'right' },
+      },
+      {
+        text: dep.defectosActual.toLocaleString('es-MX'),
+        options: { ...baseCell, bold: true, align: 'right' },
+      },
+      {
+        text: dep.porcentajeActual !== null ? `${dep.porcentajeActual.toFixed(2)}%` : '—',
+        options: { ...baseCell, ...pctColor, align: 'center' },
+      },
+      {
+        text:
+          dep.acumulado.porcentajeAcumulado !== null
+            ? `${dep.acumulado.porcentajeAcumulado.toFixed(2)}%`
+            : '—',
+        options: { ...baseCell, bold: true, color: acumColor, align: 'center' },
+      },
+      {
+        text: dep.metaDefectoPct !== null ? `${dep.metaDefectoPct.toFixed(2)}%` : '—',
+        options: { ...baseCell, color: COLOR_SLATE_700, align: 'center' },
+      },
+      ...topCeldas,
+    ]);
+  }
+
+  const tot = acumuladoData.totales;
+  const totPctStyle =
+    tot.cumpleMetaGeneralActual === true
+      ? { fill: { color: 'DCFCE7' }, color: '166534', bold: true }
+      : tot.cumpleMetaGeneralActual === false
+        ? { fill: { color: 'FEE2E2' }, color: 'B91C1C', bold: true }
+        : { fill: { color: COLOR_SLATE_100 }, color: COLOR_SLATE_900, bold: true };
+  const totAcumColor =
+    tot.acumulado.cumpleMetaGeneralAcumulado === true
+      ? '166534'
+      : tot.acumulado.cumpleMetaGeneralAcumulado === false
+        ? 'B91C1C'
+        : COLOR_SLATE_900;
+
+  const totalCell = {
+    ...baseCell,
+    bold: true,
+    fill: { color: COLOR_SLATE_100 },
+  };
+
+  rows.push([
+    { text: 'TOTAL GENERAL', options: { ...totalCell, align: 'left' } },
+    {
+      text: tot.produccionActual !== null ? tot.produccionActual.toLocaleString('es-MX') : '—',
+      options: { ...totalCell, align: 'right' },
+    },
+    {
+      text: tot.defectosActual.toLocaleString('es-MX'),
+      options: { ...totalCell, align: 'right' },
+    },
+    {
+      text: tot.porcentajeActual !== null ? `${tot.porcentajeActual.toFixed(2)}%` : '—',
+      options: { ...totalCell, ...totPctStyle, align: 'center' },
+    },
+    {
+      text:
+        tot.acumulado.porcentajeAcumulado !== null
+          ? `${tot.acumulado.porcentajeAcumulado.toFixed(2)}%`
+          : '—',
+      options: { ...totalCell, color: totAcumColor, align: 'center' },
+    },
+    {
+      text: tot.metaGeneralPct !== null ? `${tot.metaGeneralPct.toFixed(2)}%` : '—',
+      options: { ...totalCell, align: 'center' },
+    },
+    { text: '', options: { ...totalCell, colspan: 3 } },
+  ]);
+
+  slide.addTable(rows, {
+    x: 0.45,
+    y: 1.12,
+    w: 12.43,
+    colW: [1.65, 0.85, 0.72, 1.0, 1.15, 0.78, 2.09, 2.09, 2.1],
+    rowH: 0.56,
+    autoPage: false,
   });
 }
 
@@ -357,6 +726,7 @@ async function agregarDiapositivasDepartamento(
   ficha: KpiFichaDepartamento,
   raizDom: HTMLElement,
   semanaTexto: string,
+  logoDataUrl: string | null,
 ) {
   const slide1Id = `${ficha.fichaId}:1`;
   const slide2Id = `${ficha.fichaId}:2`;
@@ -368,81 +738,43 @@ async function agregarDiapositivasDepartamento(
     capturarSvgGrafica(raizDom, slide2Id, 'top10', '#ffffff'),
   ]);
 
-  // ── Diapositiva A: Resumen y Defectos de la Semana ────────────────────────
+  // ── Diapositiva A: Resumen y Defectos de la Semana (Layout 5/12 + 7/12) ───
   const s1 = pptx.addSlide();
   s1.background = { color: 'FFFFFF' };
-  agregarEncabezadoSlide(s1, pptx, ficha.nombre, null, semanaTexto);
+  agregarEncabezadoSlide(s1, pptx, ficha.nombre, null, semanaTexto, logoDataUrl);
 
-  // Card 1: 50/50 Defectos Totales | Encontrado en otras áreas
-  s1.addShape(pptx.ShapeType.roundRect, {
+  // Columna Izquierda (x: 0.45, w: 5.05)
+  // Fila 1: 3 KPIs arriba (Defectos Totales | Prod. Lograda | Índice de Defectos)
+  const wMini = 1.61;
+  const gapMini = 0.11;
+
+  agregarCardSimple(s1, pptx, {
     x: 0.45,
     y: 0.94,
-    w: 2.98,
+    w: wMini,
     h: 0.96,
-    rectRadius: 0.08,
-    fill: { color: COLOR_SLATE_50 },
-    line: { color: COLOR_SLATE_200, width: 1 },
-  });
-  s1.addShape(pptx.ShapeType.line, {
-    x: 1.94,
-    y: 1.04,
-    w: 0,
-    h: 0.76,
-    line: { color: COLOR_SLATE_200, width: 1 },
-  });
-  s1.addText('DEFECTOS TOTALES', {
-    x: 0.56,
-    y: 1.02,
-    w: 1.3,
-    h: 0.28,
-    fontFace: FONT,
-    fontSize: 7.5,
-    bold: true,
-    color: COLOR_SLATE_500,
-    margin: 0,
-  });
-  s1.addText(ficha.kpis.defectosTotales.toLocaleString('es-MX'), {
-    x: 0.56,
-    y: 1.38,
-    w: 1.3,
-    h: 0.4,
-    fontFace: FONT,
-    fontSize: 18,
-    bold: true,
-    color: COLOR_SLATE_900,
-    margin: 0,
-  });
-  s1.addText('ENCONTRADO EN OTRAS ÁREAS', {
-    x: 2.02,
-    y: 1.02,
-    w: 1.34,
-    h: 0.28,
-    fontFace: FONT,
-    fontSize: 7.5,
-    bold: true,
-    color: COLOR_SLATE_500,
-    margin: 0,
-  });
-  s1.addText(ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX'), {
-    x: 2.02,
-    y: 1.38,
-    w: 1.34,
-    h: 0.4,
-    fontFace: FONT,
-    fontSize: 18,
-    bold: true,
-    color: COLOR_NAVY,
-    margin: 0,
+    etiqueta: 'Defectos Totales',
+    valor: ficha.kpis.defectosTotales.toLocaleString('es-MX'),
   });
 
-  // Card 2: Índice de Defectos
-  const meta = ficha.kpis.metaDefectoPct;
-  const supera = meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct > meta;
-  const cumple = meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct <= meta;
   agregarCardSimple(s1, pptx, {
-    x: 3.56,
+    x: 0.45 + wMini + gapMini,
     y: 0.94,
-    w: 2.98,
+    w: wMini,
+    h: 0.96,
+    etiqueta: 'Prod. Lograda',
+    valor: ficha.kpis.produccionLograda.toLocaleString('es-MX'),
+  });
+
+  const meta = ficha.kpis.metaDefectoPct;
+  const supera =
+    meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct > meta;
+  const cumple =
+    meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct <= meta;
+  agregarCardSimple(s1, pptx, {
+    x: 0.45 + (wMini + gapMini) * 2,
+    y: 0.94,
+    w: wMini,
     h: 0.96,
     etiqueta: 'Índice de Defectos',
     valor: `${ficha.kpis.indiceDefectosPct.toFixed(2)}%`,
@@ -453,72 +785,82 @@ async function agregarDiapositivasDepartamento(
     colorValor: supera ? COLOR_RED : cumple ? COLOR_GREEN : COLOR_SLATE_900,
   });
 
-  // Card 3: Prod. Lograda & Card 4: Devoluciones
-  agregarCardSimple(s1, pptx, {
-    x: 0.45,
-    y: 2.0,
-    w: 2.98,
-    h: 0.92,
-    etiqueta: 'Prod. Lograda',
-    valor: ficha.kpis.produccionLograda.toLocaleString('es-MX'),
-  });
-  agregarCardSimple(s1, pptx, {
-    x: 3.56,
-    y: 2.0,
-    w: 2.98,
-    h: 0.92,
-    etiqueta: 'Devoluciones',
-    valor: ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX'),
-  });
-
-  // Card 5: Eficiencia
+  // Fila 2: Card central con Split 50/50 + ¿Dónde se detectaron?
   s1.addShape(pptx.ShapeType.roundRect, {
     x: 0.45,
-    y: 3.02,
-    w: 6.09,
-    h: 0.52,
+    y: 2.02,
+    w: 5.05,
+    h: 3.74,
     rectRadius: 0.08,
-    fill: { color: COLOR_SLATE_50 },
+    fill: { color: 'FFFFFF' },
     line: { color: COLOR_SLATE_200, width: 1 },
   });
-  s1.addText('EFICIENCIA', {
+
+  s1.addText('DEFECTOS TOTALES', {
     x: 0.62,
-    y: 3.14,
-    w: 2.5,
-    h: 0.28,
+    y: 2.16,
+    w: 1.55,
+    h: 0.24,
     fontFace: FONT,
-    fontSize: 9.5,
+    fontSize: 7.5,
     bold: true,
     color: COLOR_SLATE_500,
     margin: 0,
   });
-  s1.addText(`${ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%`, {
-    x: 3.5,
-    y: 3.1,
-    w: 2.86,
-    h: 0.34,
+  s1.addText(ficha.kpis.defectosTotales.toLocaleString('es-MX'), {
+    x: 2.1,
+    y: 2.12,
+    w: 0.72,
+    h: 0.3,
     align: 'right',
     fontFace: FONT,
-    fontSize: 17,
+    fontSize: 15,
     bold: true,
     color: COLOR_SLATE_900,
     margin: 0,
   });
-
-  // Bloque derecho: ¿Dónde se detectaron?
-  s1.addShape(pptx.ShapeType.roundRect, {
-    x: 6.76,
-    y: 0.94,
-    w: 6.12,
-    h: 2.6,
-    rectRadius: 0.08,
-    fill: { color: COLOR_SLATE_50 },
+  s1.addShape(pptx.ShapeType.line, {
+    x: 2.94,
+    y: 2.14,
+    w: 0,
+    h: 0.28,
     line: { color: COLOR_SLATE_200, width: 1 },
   });
+  s1.addText('DEFECTOS ENCONTRADOS EN OTRAS ÁREAS', {
+    x: 3.04,
+    y: 2.13,
+    w: 1.75,
+    h: 0.3,
+    fontFace: FONT,
+    fontSize: 7,
+    bold: true,
+    color: COLOR_SLATE_500,
+    margin: 0,
+  });
+  s1.addText(ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX'), {
+    x: 4.72,
+    y: 2.12,
+    w: 0.64,
+    h: 0.3,
+    align: 'right',
+    fontFace: FONT,
+    fontSize: 15,
+    bold: true,
+    color: COLOR_NAVY,
+    margin: 0,
+  });
+  s1.addShape(pptx.ShapeType.line, {
+    x: 0.62,
+    y: 2.52,
+    w: 4.71,
+    h: 0,
+    line: { color: COLOR_SLATE_200, width: 0.75 },
+  });
+
   s1.addText('¿DÓNDE SE DETECTARON?', {
-    x: 6.94,
-    y: 1.04,
-    w: 5.76,
+    x: 0.62,
+    y: 2.64,
+    w: 4.71,
     h: 0.22,
     fontFace: FONT,
     fontSize: 8.5,
@@ -528,15 +870,15 @@ async function agregarDiapositivasDepartamento(
   });
 
   const filasDonde = ficha.desgloseCaptura.slice(0, 6);
-  const pasoY = filasDonde.length > 4 ? 0.34 : 0.44;
+  const pasoY = filasDonde.length > 4 ? 0.44 : 0.56;
   filasDonde.forEach((row, idx) => {
-    const yFila = 1.34 + idx * pasoY;
+    const yFila = 2.96 + idx * pasoY;
     const esDepto = row.departamentoAuditorId === ficha.departamentoId;
     const colorBarra = esDepto ? COLOR_GREEN : COLOR_NAVY;
     s1.addText(row.departamentoAuditor, {
-      x: 6.94,
+      x: 0.62,
       y: yFila,
-      w: 3.3,
+      w: 2.9,
       h: 0.2,
       fontFace: FONT,
       fontSize: 9,
@@ -545,9 +887,9 @@ async function agregarDiapositivasDepartamento(
       margin: 0,
     });
     s1.addText(`${row.cantidad.toLocaleString('es-MX')} (${row.porcentaje.toFixed(1)}%)`, {
-      x: 10.3,
+      x: 3.55,
       y: yFila,
-      w: 2.4,
+      w: 1.78,
       h: 0.2,
       align: 'right',
       fontFace: FONT,
@@ -557,64 +899,139 @@ async function agregarDiapositivasDepartamento(
       margin: 0,
     });
     s1.addShape(pptx.ShapeType.roundRect, {
-      x: 6.94,
-      y: yFila + 0.21,
-      w: 5.76,
-      h: 0.07,
+      x: 0.62,
+      y: yFila + 0.22,
+      w: 4.71,
+      h: 0.08,
       rectRadius: 0.03,
       fill: { color: COLOR_SLATE_200 },
       line: { type: 'none' },
     });
-    const anchoBarra = Math.max(0.05, (Math.min(100, row.porcentaje) / 100) * 5.76);
+    const anchoBarra = Math.max(0.05, (Math.min(100, row.porcentaje) / 100) * 4.71);
     s1.addShape(pptx.ShapeType.roundRect, {
-      x: 6.94,
-      y: yFila + 0.21,
+      x: 0.62,
+      y: yFila + 0.22,
       w: anchoBarra,
-      h: 0.07,
+      h: 0.08,
       rectRadius: 0.03,
       fill: { color: colorBarra },
       line: { type: 'none' },
     });
   });
 
-  // Gráficas inferiores de Diapositiva A
-  const graficasA = [
-    { x: 0.45, titulo: 'Defectos de la Semana', img: imgSemana },
-    { x: 6.76, titulo: 'Por Área de Captura', img: imgAreas },
+  // Fila 3: Bloque Eficiencia (Depto) con 3 mini-tarjetas internas
+  s1.addShape(pptx.ShapeType.roundRect, {
+    x: 0.45,
+    y: 5.88,
+    w: 5.05,
+    h: 1.26,
+    rectRadius: 0.08,
+    fill: { color: COLOR_SLATE_50 },
+    line: { color: COLOR_SLATE_200, width: 1 },
+  });
+  s1.addText(`EFICIENCIA (${ficha.nombre.toUpperCase()})`, {
+    x: 0.62,
+    y: 5.96,
+    w: 4.71,
+    h: 0.2,
+    fontFace: FONT,
+    fontSize: 8,
+    bold: true,
+    color: COLOR_SLATE_500,
+    margin: 0,
+  });
+  const efItems = [
+    {
+      etq: 'EN OTRAS ÁREAS',
+      val: ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX'),
+      color: COLOR_NAVY,
+    },
+    {
+      etq: 'DEVOLUCIONES',
+      val: ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX'),
+      color: COLOR_SLATE_900,
+    },
+    {
+      etq: 'EFICIENCIA',
+      val: `${ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%`,
+      color: COLOR_SLATE_900,
+    },
   ];
-  for (const g of graficasA) {
+  efItems.forEach((item, idx) => {
+    const xBox = 0.6 + idx * 1.62;
     s1.addShape(pptx.ShapeType.roundRect, {
-      x: g.x,
-      y: 3.7,
-      w: 6.12,
-      h: 3.45,
+      x: xBox,
+      y: 6.22,
+      w: 1.52,
+      h: 0.8,
+      rectRadius: 0.06,
+      fill: { color: 'FFFFFF' },
+      line: { color: COLOR_SLATE_200, width: 0.75 },
+    });
+    s1.addText(item.etq, {
+      x: xBox + 0.06,
+      y: 6.3,
+      w: 1.4,
+      h: 0.22,
+      align: 'center',
+      fontFace: FONT,
+      fontSize: 7,
+      bold: true,
+      color: COLOR_SLATE_500,
+      margin: 0,
+    });
+    s1.addText(item.val, {
+      x: xBox + 0.06,
+      y: 6.58,
+      w: 1.4,
+      h: 0.34,
+      align: 'center',
+      fontFace: FONT,
+      fontSize: 15,
+      bold: true,
+      color: item.color,
+      margin: 0,
+    });
+  });
+
+  // Columna Derecha (x: 5.68, w: 7.20): Defectos de la Semana arriba + Por Área de Captura abajo
+  const graficasDer = [
+    { y: 0.94, h: 3.02, titulo: 'Defectos de la Semana', img: imgSemana },
+    { y: 4.08, h: 3.06, titulo: 'Por Área de Captura', img: imgAreas },
+  ];
+  for (const g of graficasDer) {
+    s1.addShape(pptx.ShapeType.roundRect, {
+      x: 5.68,
+      y: g.y,
+      w: 7.2,
+      h: g.h,
       rectRadius: 0.08,
       fill: { color: 'FFFFFF' },
       line: { color: COLOR_SLATE_200, width: 1 },
     });
     s1.addText(g.titulo.toUpperCase(), {
-      x: g.x + 0.16,
-      y: 3.8,
-      w: 5.8,
-      h: 0.24,
+      x: 5.86,
+      y: g.y + 0.1,
+      w: 6.84,
+      h: 0.22,
       fontFace: FONT,
-      fontSize: 9,
+      fontSize: 8.5,
       bold: true,
       color: COLOR_SLATE_500,
       margin: 0,
     });
     agregarImagenContenida(s1, g.img, {
-      x: g.x + 0.12,
-      y: 4.08,
-      w: 5.88,
-      h: 2.98,
+      x: 5.8,
+      y: g.y + 0.36,
+      w: 6.96,
+      h: g.h - 0.44,
     });
   }
 
   // ── Diapositiva B: Tendencia Semanal + Top 10 Acumulados ──────────────────
   const s2 = pptx.addSlide();
   s2.background = { color: 'FFFFFF' };
-  agregarEncabezadoSlide(s2, pptx, ficha.nombre, null, semanaTexto);
+  agregarEncabezadoSlide(s2, pptx, ficha.nombre, null, semanaTexto, logoDataUrl);
 
   const graficasB = [
     { x: 0.45, titulo: `Tendencia Semanal de Calidad (${ficha.nombre})`, img: imgTendencia },
