@@ -77,6 +77,7 @@ export interface KpisReporteResponse {
     defectosTotales: number;
     produccionTotal: number;
     indiceGeneralPct: number;
+    metaGeneralPct?: number;
   };
   tendenciaGeneralPlanta: KpiTendenciaPunto[];
   tendenciaCsc: KpiTendenciaPunto[];

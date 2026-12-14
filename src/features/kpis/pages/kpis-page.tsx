@@ -465,41 +465,81 @@ export function KpisPage() {
         ) : (
           <>
             {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en GENERAL) */}
-            {deptoActivo === 'TODOS' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-white rounded-xl border border-border p-4">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Defectos Totales Planta
-                    </span>
-                    <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
-                      {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
-                    </p>
-                  </div>
-                  <div className="bg-white rounded-xl border border-border p-4">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Producción Total Planta
-                    </span>
-                    <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
-                      {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
-                    </p>
-                  </div>
-                  <div className="bg-white rounded-xl border border-border p-4">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Índice General de Defectos
-                    </span>
-                    <p className="text-2xl font-black font-codigo text-sky-700 mt-1">
-                      {data.resumenPlanta.indiceGeneralPct.toFixed(2)} %
-                    </p>
-                  </div>
-                </div>
+            {deptoActivo === 'TODOS' &&
+              (() => {
+                const metaGeneral = data.resumenPlanta.metaGeneralPct ?? 4;
+                const superaMetaGeneral =
+                  data.resumenPlanta.produccionTotal > 0 &&
+                  data.resumenPlanta.indiceGeneralPct > metaGeneral;
+                const cumpleMetaGeneral =
+                  data.resumenPlanta.produccionTotal > 0 &&
+                  data.resumenPlanta.indiceGeneralPct <= metaGeneral;
 
-                <KpiGraficosControl
-                  tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
-                  tendenciaCsc={data.tendenciaCsc}
-                />
-              </div>
-            )}
+                return (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="bg-white rounded-xl border border-border p-4">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Defectos Totales Planta
+                        </span>
+                        <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
+                          {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
+                        </p>
+                      </div>
+                      <div className="bg-white rounded-xl border border-border p-4">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Producción Total
+                        </span>
+                        <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
+                          {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
+                        </p>
+                      </div>
+                      <div
+                        className={`rounded-xl border p-4 ${
+                          superaMetaGeneral
+                            ? 'border-[#f3b8b8] bg-[#fdf0f0]'
+                            : cumpleMetaGeneral
+                              ? 'border-[#a9dcb9] bg-[#effaf2]'
+                              : 'border-border bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[11px] font-semibold uppercase tracking-wider ${
+                              superaMetaGeneral
+                                ? 'text-[#c62828]'
+                                : cumpleMetaGeneral
+                                  ? 'text-[#16803c]'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            Índice General de Defectos
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            Meta: {metaGeneral.toFixed(2)}%
+                          </span>
+                        </div>
+                        <p
+                          className={`text-2xl font-black font-codigo mt-1 ${
+                            superaMetaGeneral
+                              ? 'text-[#c62828]'
+                              : cumpleMetaGeneral
+                                ? 'text-[#16803c]'
+                                : 'text-slate-900'
+                          }`}
+                        >
+                          {data.resumenPlanta.indiceGeneralPct.toFixed(2)} %
+                        </p>
+                      </div>
+                    </div>
+
+                    <KpiGraficosControl
+                      tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
+                      tendenciaCsc={data.tendenciaCsc}
+                    />
+                  </div>
+                );
+              })()}
 
             {/* Fichas por Departamento */}
             {fichasVisibles.length > 0 && (
