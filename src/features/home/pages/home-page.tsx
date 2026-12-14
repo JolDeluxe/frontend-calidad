@@ -822,7 +822,7 @@ export function HomePage() {
         </div>
 
         {cargandoMetricas ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-flow-col auto-cols-[minmax(145px,1fr)] gap-2.5 overflow-x-auto custom-scrollbar pb-1">
             {[1, 2, 3, 4, 5, 6].map((sk) => (
               <div key={sk} className="border border-slate-200 rounded-xl p-3 space-y-2">
                 <Skeleton className="h-4 w-24" />
@@ -836,7 +836,7 @@ export function HomePage() {
             Sin defectos ni pares registrados en este período.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-flow-col auto-cols-[minmax(145px,1fr)] gap-2.5 overflow-x-auto custom-scrollbar pb-1">
             {contadoresDepto.map((depto, idx) => {
               const pctPeso = totalPares > 0 ? (depto.pares / totalPares) * 100 : 0;
               const activo = deptoFiltradoId === depto.departamentoId;
@@ -978,7 +978,7 @@ export function HomePage() {
                       title={`Clave ${item.clave} · ${item.defecto} (${item.departamentoNombre || 'General'})`}
                       className="grid grid-cols-12 items-center gap-2 sm:gap-3 py-1 rounded-lg hover:bg-slate-50/80 px-1.5"
                     >
-                      <div className="col-span-5 sm:col-span-5 min-w-0 flex items-center gap-2">
+                      <div className="col-span-5 sm:col-span-4 min-w-0 flex items-center gap-2">
                         <span
                           className={`font-codigo text-xs tabular-nums shrink-0 ${
                             esPrimero ? 'font-black text-slate-900' : 'font-semibold text-slate-400'
@@ -1006,12 +1006,15 @@ export function HomePage() {
                         </div>
                       </div>
 
-                      <div className="col-span-3 sm:col-span-2 flex items-center justify-end gap-2 shrink-0">
-                        <span className="hidden md:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                      <div className="col-span-3 flex items-center justify-end gap-2.5 min-w-0">
+                        <span
+                          className="hidden md:inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap truncate max-w-[140px]"
+                          title={item.departamentoNombre || 'General'}
+                        >
                           {item.departamentoNombre || 'General'}
                         </span>
                         <span
-                          className={`font-codigo text-xs tabular-nums ${
+                          className={`w-[78px] text-right whitespace-nowrap shrink-0 font-codigo text-xs tabular-nums ${
                             esPrimero ? 'font-black text-slate-900' : 'font-bold text-slate-700'
                           }`}
                         >
