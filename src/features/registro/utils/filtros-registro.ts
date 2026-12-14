@@ -430,7 +430,7 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
     } else if (anioNum) {
       periodo = 'anio';
     } else {
-      periodo = 'hoy';
+      periodo = 'semana';
       esSeleccionInicial = true;
     }
   } else if (fechaDesdeValida || fechaHastaValida) {
@@ -444,8 +444,8 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
   } else if (anioNum) {
     periodo = 'anio';
   } else {
-    // Entrada limpia al módulo: iniciar en modo seguro acotado
-    periodo = 'hoy';
+    // Entrada limpia al módulo: iniciar en la semana de calidad actual
+    periodo = 'semana';
     esSeleccionInicial = true;
   }
 
@@ -579,6 +579,15 @@ export function sincronizarFiltrosConPeriodosDisponibles(
 
   if (siguiente.esSeleccionInicial) {
     siguiente.esSeleccionInicial = false;
+
+    if (periodos.semanas && periodos.semanas.length > 0) {
+      const ultimaSemana = periodos.semanas[0]!;
+      siguiente.periodo = 'semana';
+      siguiente.anioIso = ultimaSemana.anioIso;
+      siguiente.semana = ultimaSemana.semana;
+      return siguiente;
+    }
+
     const tieneRegistrosHoy =
       periodos.rangoTotal.fechaMaxima === hoy ||
       periodos.dias.some((d) => d.fecha === hoy && d.totalDefectos > 0);

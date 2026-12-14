@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useAuthSession } from '@/providers/auth-provider';
 import { Icon } from '@/components/ui/icon';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ import type {
 } from '@/features/registro/types/registro.types';
 
 export function HomePage() {
+  const navigate = useNavigate();
   const { user } = useAuthSession();
   const { estado: terminalEstado, terminal, recargar } = useTerminalStatus();
   const [modalVinculacionAbierto, setModalVinculacionAbierto] = useState(false);
@@ -98,6 +99,8 @@ export function HomePage() {
   const [totalParesCruzados, setTotalParesCruzados] = useState<number>(0);
   const [totalTiposCruzados, setTotalTiposCruzados] = useState<number>(0);
   const [filtroRutaSeleccionada, setFiltroRutaSeleccionada] = useState<string | null>(null);
+  const [deptoFiltradoId, setDeptoFiltradoId] = useState<number | null>(null);
+  const [vistaTopBota, setVistaTopBota] = useState<'grafica' | 'tabla'>('grafica');
   const [mostrarTodosCruzados, setMostrarTodosCruzados] = useState<boolean>(false);
   const [topPorLinea, setTopPorLinea] = useState<Record<string, TopDefectoDashboardItem[]>>({});
   const [cargandoMetricas, setCargandoMetricas] = useState(true);
@@ -332,12 +335,16 @@ export function HomePage() {
     return describirPeriodoActivo(estadoFiltros, periodosDisponibles);
   }, [periodo, anio, anioIso, semana, mes, dia, fechaDesde, fechaHasta, periodosDisponibles]);
 
-  // Defectos cruzados filtrados por ruta (si se hizo clic en un flujo) y límite visual
+  // Defectos cruzados filtrados por ruta (si se hizo clic en un flujo) y ordenados por pares
+  const rutasCruzadasOrdenadas = useMemo(() => {
+    return [...rutasCruzadas].sort((a, b) => b.pares - a.pares);
+  }, [rutasCruzadas]);
+
   const defectosCruzadosFiltrados = useMemo(() => {
-    if (!filtroRutaSeleccionada) return defectosCruzados;
-    return defectosCruzados.filter(
-      (d) => `${d.origenId}_${d.detectorId}` === filtroRutaSeleccionada
-    );
+    const base = filtroRutaSeleccionada
+      ? defectosCruzados.filter((d) => `${d.origenId}_${d.detectorId}` === filtroRutaSeleccionada)
+      : defectosCruzados;
+    return [...base].sort((a, b) => b.pares - a.pares);
   }, [defectosCruzados, filtroRutaSeleccionada]);
 
   const defectosCruzadosVisibles = useMemo(() => {
@@ -365,25 +372,73 @@ export function HomePage() {
     return { totalIncidencias: inc, totalPares: par };
   }, [contadoresDepto]);
 
-  // Lista de items de Top 10 para la línea BOTA
-  const itemsTopBota = useMemo(() => {
+  // Lista de items de Top 10 para la línea BOTA (filtrable por departamento seleccionado)
+  const itemsTopBotaBase = useMemo(() => {
     if (topPorLinea['BOTA']) return topPorLinea['BOTA'];
     const primeraLinea = Object.keys(topPorLinea)[0];
     return primeraLinea ? topPorLinea[primeraLinea] : [];
   }, [topPorLinea]);
 
+  const deptoFiltradoNombre = useMemo(() => {
+    if (deptoFiltradoId === null) return null;
+    return contadoresDepto.find((d) => d.departamentoId === deptoFiltradoId)?.departamentoNombre ?? null;
+  }, [contadoresDepto, deptoFiltradoId]);
+
+  const itemsTopBota = useMemo(() => {
+    const base = deptoFiltradoNombre
+      ? itemsTopBotaBase.filter(
+          (i) => (i.departamentoNombre || '').toUpperCase() === deptoFiltradoNombre.toUpperCase(),
+        )
+      : itemsTopBotaBase;
+    return [...base].sort((a, b) => (b.pares ?? b.defectos) - (a.pares ?? a.defectos));
+  }, [itemsTopBotaBase, deptoFiltradoNombre]);
+
+  const pctCruzado =
+    totalPares > 0 ? ((totalParesCruzados / totalPares) * 100).toFixed(1) : '0.0';
+  const deptoPrincipal = contadoresDepto[0] ?? null;
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* 1. ENCABEZADO DIRECTO */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-border/80">
-        <h1 className="fuente-titulos text-2xl sm:text-3xl text-slate-900 tracking-tight">
-          Bienvenido, {user?.nombre || user?.usuario}
-        </h1>
+    <div className="flex flex-col gap-4">
+      {/* 1. ENCABEZADO CON ACCESOS RÁPIDOS */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80">
+        <div>
+          <h1 className="fuente-titulos text-2xl sm:text-3xl text-slate-900 tracking-tight">
+            Bienvenido, {user?.nombre || user?.usuario}
+          </h1>
+        </div>
+        {esAdmin && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => navigate('/kpis')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-marca-primario hover:text-marca-primario transition-colors cursor-pointer"
+            >
+              <Icon name="analytics" size="15px" />
+              <span>KPIs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/datos-g')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-marca-primario hover:text-marca-primario transition-colors cursor-pointer"
+            >
+              <Icon name="table_chart" size="15px" />
+              <span>Datos G</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/registro')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-marca-primario hover:text-marca-primario transition-colors cursor-pointer"
+            >
+              <Icon name="list_alt" size="15px" />
+              <span>Registro</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. ESTADO DE TERMINAL */}
       {esAdmin ? (
-        <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-1.5 flex flex-wrap items-center justify-between text-2xs text-slate-600 gap-2">
+        <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg px-3.5 py-1.5 flex flex-wrap items-center justify-between text-[11px] text-slate-600 gap-2">
           <div className="flex items-center gap-2">
             <Icon name="devices" size="14px" className="text-slate-400" />
             <span>
@@ -422,7 +477,7 @@ export function HomePage() {
                   ? `Estación de Planta: ${terminal.nombre} (${terminal.departamentoNombre})`
                   : 'Esta computadora no está vinculada a una estación de captura'}
               </p>
-              <p className="text-2xs text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {terminalEstado === 'vinculada'
                   ? 'Habilitada para captura de defectos en piso.'
                   : 'Para capturar defectos, vincula esta PC con el código OTP.'}
@@ -683,123 +738,292 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* 4. PRIMERO ARRIBA: CONTADOR DE DEFECTOS Y PARES POR DEPARTAMENTO */}
-      {/* (Solo muestra departamentos donde haya registros) */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-2">
+      {/* 4. RESUMEN EJECUTIVO COMPACTO (4 KPIs) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Pares con Defecto
+          </span>
+          <p className="mt-1 font-codigo text-2xl font-black text-slate-900 tabular-nums">
+            {cargandoMetricas ? '—' : totalPares.toLocaleString('es-MX')}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Registros Capturados
+          </span>
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <span className="font-codigo text-2xl font-black text-[#1e4f9c] tabular-nums">
+              {cargandoMetricas ? '—' : totalIncidencias.toLocaleString('es-MX')}
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500">
+              {contadoresDepto.length} áreas
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Detección Cruzada
+          </span>
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <span className="font-codigo text-2xl font-black text-amber-700 tabular-nums">
+              {cargandoMetricas ? '—' : `${pctCruzado}%`}
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500">
+              {totalParesCruzados} prs ({totalDefectosCruzados} reg)
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Área con Mayor Incidencia
+          </span>
+          <div className="mt-1 flex items-baseline justify-between gap-2 min-w-0">
+            <span className="text-base sm:text-lg font-black uppercase text-slate-900 truncate">
+              {cargandoMetricas ? '—' : (deptoPrincipal?.departamentoNombre ?? 'Sin datos')}
+            </span>
+            {deptoPrincipal && !cargandoMetricas && (
+              <span className="font-codigo text-xs font-bold text-slate-600 shrink-0">
+                {deptoPrincipal.pares} prs
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 5. CONTADORES INTERACTIVOS POR DEPARTAMENTO */}
+      <div className="bg-white rounded-2xl border border-border p-4 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
           <div className="flex items-center gap-2">
-            <Icon name="domain" size="18px" className="text-slate-700" />
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800">
-              Contador de Defectos y Pares por Departamento
+            <Icon name="domain" size="18px" className="text-[#1e4f9c]" />
+            <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-700">
+              Defectos y Pares por Departamento
             </h2>
           </div>
 
-          {!cargandoMetricas && contadoresDepto.length > 0 && (
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
-                {contadoresDepto.length} depto{contadoresDepto.length === 1 ? '' : 's'} con registros
-              </span>
-              <span className="text-slate-300">|</span>
-              <span className="text-slate-700 font-bold">
-                Total:{' '}
-                <strong className="text-amber-700">{totalIncidencias}</strong> def /{' '}
-                <strong className="text-slate-900">{totalPares}</strong> pares
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {deptoFiltradoNombre && (
+              <button
+                type="button"
+                onClick={() => setDeptoFiltradoId(null)}
+                className="inline-flex items-center gap-1 rounded-full border border-marca-primario/40 bg-marca-primario/10 px-2.5 py-0.5 text-[11px] font-bold text-marca-primario hover:bg-marca-primario/15 cursor-pointer"
+              >
+                <span>Filtrado: {deptoFiltradoNombre}</span>
+                <Icon name="close" size="13px" />
+              </button>
+            )}
+            <span className="text-[11px] font-medium text-slate-400">
+              Clic en un área para filtrar
+            </span>
+          </div>
         </div>
 
         {cargandoMetricas ? (
-          /* Skeletons de los contadores */
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[1, 2, 3, 4, 5, 6].map((sk) => (
-              <div key={sk} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div key={sk} className="border border-slate-200 rounded-xl p-3 space-y-2">
                 <Skeleton className="h-4 w-24" />
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  <Skeleton className="h-7 w-full" />
-                  <Skeleton className="h-7 w-full" />
-                </div>
+                <Skeleton className="h-6 w-16" />
+                <Skeleton className="h-2 w-full" />
               </div>
             ))}
           </div>
         ) : contadoresDepto.length === 0 ? (
-          <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center text-xs text-slate-400 italic">
+          <div className="py-8 text-center text-xs text-slate-400 italic">
             Sin defectos ni pares registrados en este período.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            {contadoresDepto.map((depto) => (
-              <div
-                key={depto.departamentoId}
-                className="bg-white border border-slate-200/90 hover:border-marca-primario/50 rounded-xl p-3.5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between text-left"
-                title={`Departamento: ${depto.departamentoNombre}`}
-              >
-                <div className="flex items-center justify-between gap-1.5 border-b border-slate-100 pb-1.5">
-                  <span className="text-xs font-bold uppercase text-slate-800 truncate" title={depto.departamentoNombre}>
-                    {depto.departamentoNombre}
-                  </span>
-                  <span className="w-2 h-2 rounded-full bg-marca-primario shrink-0" />
-                </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {contadoresDepto.map((depto, idx) => {
+              const pctPeso = totalPares > 0 ? (depto.pares / totalPares) * 100 : 0;
+              const activo = deptoFiltradoId === depto.departamentoId;
+              const esPrimero = idx === 0;
+              return (
+                <button
+                  type="button"
+                  key={depto.departamentoId}
+                  onClick={() =>
+                    setDeptoFiltradoId((prev) =>
+                      prev === depto.departamentoId ? null : depto.departamentoId,
+                    )
+                  }
+                  className={`rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                    activo
+                      ? 'border-marca-primario bg-marca-primario/5 ring-2 ring-marca-primario/25'
+                      : 'border-slate-200/90 bg-slate-50/40 hover:bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`text-[11px] font-extrabold uppercase truncate ${
+                        esPrimero ? 'text-[#12356e]' : 'text-slate-700'
+                      }`}
+                      title={depto.departamentoNombre}
+                    >
+                      {depto.departamentoNombre}
+                    </span>
+                    <span className="font-codigo text-[10px] font-bold text-slate-500 shrink-0">
+                      {pctPeso.toFixed(1)}%
+                    </span>
+                  </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2.5">
-                  <div className="flex flex-col">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                      Defectos
-                    </span>
-                    <span className="font-mono text-xl font-black text-amber-700">
-                      {depto.incidencias}
-                    </span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                      Pares
-                    </span>
-                    <span className="font-mono text-xl font-black text-slate-800">
-                      {depto.pares}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <span className="font-codigo text-xl font-black text-slate-900 tabular-nums">
+                        {depto.pares}
+                      </span>
+                      <span className="ml-1 text-[10px] font-semibold text-slate-400">prs</span>
+                    </div>
+                    <span className="font-codigo text-xs font-bold text-amber-700 tabular-nums">
+                      {depto.incidencias} def
                     </span>
                   </div>
-                </div>
-              </div>
-            ))}
+
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        esPrimero ? 'bg-[#12356e]' : 'bg-[#1e4f9c]'
+                      }`}
+                      style={{ width: `${Math.max(4, Math.min(100, pctPeso))}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* 5. TOP 10 DEFECTOS POR LÍNEA (BOTA CON DEPTO VISIBLE) */}
-      <div className="bg-white border border-border/80 rounded-xl p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-2">
+      {/* 6. TOP 10 DEFECTOS POR LÍNEA — BOTA (BARRAS INSTITUCIONALES + VISTA TABLA) */}
+      <div className="bg-white border border-border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
           <div className="flex items-center gap-2">
-            <Icon name="leaderboard" size="18px" className="text-slate-700" />
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-2">
-              <span>Top 10 Defectos por Línea — BOTA</span>
+            <Icon name="leaderboard" size="18px" className="text-[#1e4f9c]" />
+            <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-700">
+              Top 10 Defectos por Línea — BOTA
             </h2>
+            {deptoFiltradoNombre && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                {deptoFiltradoNombre}
+              </span>
+            )}
           </div>
 
-          {!cargandoMetricas && (
-            <span className="text-2xs font-semibold text-slate-500">
-              {itemsTopBota.length} {itemsTopBota.length === 1 ? 'defecto clasificado' : 'defectos clasificados'}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {!cargandoMetricas && (
+              <span className="text-[11px] font-semibold text-slate-500">
+                {itemsTopBota.length} {itemsTopBota.length === 1 ? 'defecto' : 'defectos'}
+              </span>
+            )}
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setVistaTopBota('grafica')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  vistaTopBota === 'grafica'
+                    ? 'bg-white text-[#1e4f9c] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Gráfica
+              </button>
+              <button
+                type="button"
+                onClick={() => setVistaTopBota('tabla')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  vistaTopBota === 'tabla'
+                    ? 'bg-white text-[#1e4f9c] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Tabla
+              </button>
+            </div>
+          </div>
         </div>
 
         {cargandoMetricas ? (
-          /* Skeletons del Top 10 */
-          <div className="space-y-2 p-2">
+          <div className="space-y-2.5 p-2">
             {[1, 2, 3, 4, 5].map((row) => (
-              <div key={row} className="flex items-center justify-between gap-3">
-                <Skeleton className="h-4 w-8" />
-                <Skeleton className="h-4 w-14" />
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-12" />
-              </div>
+              <Skeleton key={row} className="h-6 w-full" />
             ))}
           </div>
         ) : itemsTopBota.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-400 italic">
-            Sin defectos registrados en la línea BOTA durante el período seleccionado.
+            Sin defectos registrados en la línea BOTA para este filtro.
           </div>
+        ) : vistaTopBota === 'grafica' ? (
+          (() => {
+            const maxParesTop = Math.max(
+              ...itemsTopBota.map((it) => it.pares ?? it.defectos),
+              1,
+            );
+            const totalParesTop = itemsTopBota.reduce(
+              (acc, it) => acc + (it.pares ?? it.defectos),
+              0,
+            );
+            return (
+              <div className="space-y-2">
+                {itemsTopBota.map((item, idx) => {
+                  const pares = item.pares ?? item.defectos;
+                  const pctBar = (pares / maxParesTop) * 100;
+                  const pctShare = totalParesTop > 0 ? (pares / totalParesTop) * 100 : 0;
+                  const esPrimero = idx === 0;
+                  return (
+                    <div
+                      key={`${item.clave}_${idx}`}
+                      title={`Clave ${item.clave} · ${item.defecto} (${item.departamentoNombre || 'General'})`}
+                      className="grid grid-cols-12 items-center gap-2 sm:gap-3 py-1 rounded-lg hover:bg-slate-50/80 px-1.5"
+                    >
+                      <div className="col-span-5 sm:col-span-5 min-w-0 flex items-center gap-2">
+                        <span
+                          className={`font-codigo text-xs tabular-nums shrink-0 ${
+                            esPrimero ? 'font-black text-slate-900' : 'font-semibold text-slate-400'
+                          }`}
+                        >
+                          {idx + 1}.
+                        </span>
+                        <span
+                          className={`text-xs truncate ${
+                            esPrimero ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
+                          }`}
+                        >
+                          {item.defecto}
+                        </span>
+                      </div>
+
+                      <div className="col-span-4 sm:col-span-5">
+                        <div className="h-4 w-full rounded-md bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-md transition-all ${
+                              esPrimero ? 'bg-[#12356e]' : 'bg-[#1e4f9c]'
+                            }`}
+                            style={{ width: `${Math.max(2, pctBar)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="col-span-3 sm:col-span-2 flex items-center justify-end gap-2 shrink-0">
+                        <span className="hidden md:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                          {item.departamentoNombre || 'General'}
+                        </span>
+                        <span
+                          className={`font-codigo text-xs tabular-nums ${
+                            esPrimero ? 'font-black text-slate-900' : 'font-bold text-slate-700'
+                          }`}
+                        >
+                          {pares} <span className="text-[10px] font-normal text-slate-400">({pctShare.toFixed(1)}%)</span>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
@@ -851,20 +1075,19 @@ export function HomePage() {
         )}
       </div>
 
-      {/* 6. DEBAJO DEL TOP 10: DEFECTOS ENCONTRADOS EN OTROS DEPARTAMENTOS (ORIGEN VS DETECCIÓN) */}
-      <div className="bg-white border border-border/80 rounded-xl p-4 shadow-2xs space-y-4">
-        {/* Encabezado limpio y ejecutivo */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/80 pb-3">
+      {/* 7. DEFECTOS ENCONTRADOS EN OTROS DEPARTAMENTOS (2 COLUMNAS: FLUJOS | DETALLE) */}
+      <div className="bg-white border border-border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-700 shrink-0">
               <Icon name="compare_arrows" size="18px" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800">
+              <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-800">
                 Defectos Encontrados en Otros Departamentos
               </h2>
-              <p className="text-2xs text-slate-500 mt-0.5">
-                Defectos generados en una etapa previa e interceptados en la inspección de un departamento posterior.
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Defectos generados en una etapa previa e interceptados en un departamento posterior.
               </p>
             </div>
           </div>
@@ -875,192 +1098,188 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setFiltroRutaSeleccionada(null)}
-                  className="inline-flex items-center gap-1.5 text-2xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-1 rounded-md transition-colors"
-                  title="Quitar filtro de flujo"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
                 >
-                  <span>Filtrado: {rutaSeleccionadaInfo.origenNombre} → {rutaSeleccionadaInfo.detectorNombre}</span>
+                  <span>
+                    {rutaSeleccionadaInfo.origenNombre} → {rutaSeleccionadaInfo.detectorNombre}
+                  </span>
                   <Icon name="close" size="14px" />
                 </button>
               )}
-              <span className="text-2xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                {totalDefectosCruzados} {totalDefectosCruzados === 1 ? 'defecto' : 'defectos'} ({totalParesCruzados} pares) • {totalTiposCruzados} tipos
+              <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                {totalDefectosCruzados} def ({totalParesCruzados} prs) • {totalTiposCruzados} tipos
               </span>
             </div>
           )}
         </div>
 
-        {/* Resumen visual de flujos de detección cruzada interactivos */}
-        {!cargandoMetricas && rutasCruzadas.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                Principales flujos de detección cruzada (haz clic para filtrar):
-              </span>
-              {filtroRutaSeleccionada && (
-                <button
-                  type="button"
-                  onClick={() => setFiltroRutaSeleccionada(null)}
-                  className="text-[11px] font-bold text-brand-primary hover:underline"
-                >
-                  Ver todos los flujos
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              {rutasCruzadas.map((ruta) => {
-                const claveRuta = `${ruta.origenId}_${ruta.detectorId}`;
-                const estaSeleccionada = filtroRutaSeleccionada === claveRuta;
-                return (
-                  <button
-                    type="button"
-                    key={claveRuta}
-                    onClick={() => {
-                      setFiltroRutaSeleccionada((prev) => (prev === claveRuta ? null : claveRuta));
-                    }}
-                    className={`rounded-lg border p-2.5 flex items-center justify-between gap-2 transition-all shadow-2xs text-left cursor-pointer ${
-                      estaSeleccionada
-                        ? 'bg-amber-100/90 border-amber-400 ring-2 ring-amber-400/40 shadow-xs'
-                        : 'border-slate-200/90 bg-slate-50/70 hover:bg-white hover:border-slate-300'
-                    }`}
-                    title={`Haz clic para ver solo defectos de ${ruta.origenNombre} en ${ruta.detectorNombre}`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap min-w-0">
-                      <span
-                        className="font-bold text-amber-800 uppercase text-[11px] truncate max-w-[90px]"
-                        title={ruta.origenNombre}
-                      >
-                        {ruta.origenNombre}
-                      </span>
-                      <span className="text-slate-400 text-xs font-bold shrink-0">→</span>
-                      <span
-                        className="font-bold text-blue-800 uppercase text-[11px] truncate max-w-[90px]"
-                        title={ruta.detectorNombre}
-                      >
-                        {ruta.detectorNombre}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-1 shrink-0 ml-1">
-                      <span className="font-mono text-xs font-extrabold text-amber-700">
-                        {ruta.defectos}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-medium">def</span>
-                      <span className="text-slate-300 mx-0.5">•</span>
-                      <span className="font-mono text-xs font-bold text-slate-700">
-                        {ruta.pares}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-medium">par</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Tabla de defectos cruzados detallada y ordenada */}
         {cargandoMetricas ? (
-          <div className="space-y-2 p-2">
-            {[1, 2, 3, 4].map((row) => (
-              <div key={row} className="flex items-center justify-between gap-3">
-                <Skeleton className="h-4 w-8" />
-                <Skeleton className="h-4 w-14" />
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-4 w-12" />
-                <Skeleton className="h-4 w-12" />
-              </div>
-            ))}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 space-y-2">
+              {[1, 2, 3, 4].map((r) => (
+                <Skeleton key={r} className="h-9 w-full" />
+              ))}
+            </div>
+            <div className="lg:col-span-7 space-y-2">
+              {[1, 2, 3, 4].map((r) => (
+                <Skeleton key={r} className="h-9 w-full" />
+              ))}
+            </div>
           </div>
-        ) : defectosCruzadosFiltrados.length === 0 ? (
+        ) : rutasCruzadas.length === 0 && defectosCruzadosFiltrados.length === 0 ? (
           <div className="py-6 text-center text-xs text-slate-400 italic bg-slate-50/40 rounded-lg border border-dashed border-slate-200">
-            {filtroRutaSeleccionada
-              ? 'No hay defectos para el flujo seleccionado.'
-              : 'No se detectaron defectos de otros departamentos en este período.'}
+            No se detectaron defectos de otros departamentos en este período.
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="text-[10px] font-extrabold text-slate-500 uppercase border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-2 w-[40px] text-center font-mono">Num</th>
-                    <th className="py-2.5 px-2 w-[65px] font-mono text-center">Clave</th>
-                    <th className="py-2.5 px-3">Defecto</th>
-                    <th className="py-2.5 px-3 w-[160px]">Origen (Responsable)</th>
-                    <th className="py-2.5 px-3 w-[160px]">Detectado En</th>
-                    <th className="py-2.5 px-3 w-[80px] text-right font-bold text-amber-800">
-                      Defectos
-                    </th>
-                    <th className="py-2.5 px-3 w-[70px] text-right font-bold text-slate-700">
-                      Pares
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium">
-                  {defectosCruzadosVisibles.map((item, idx) => (
-                    <tr
-                      key={`${item.clave}_${item.origenId}_${item.detectorId}_${idx}`}
-                      className="hover:bg-slate-50/80 transition-colors"
-                    >
-                      <td className="py-2 px-2 text-center font-mono font-bold text-slate-400">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2 px-2 text-center font-mono font-bold text-brand-primary">
-                        {item.clave}
-                      </td>
-                      <td
-                        className="py-2 px-3 text-slate-800 font-medium truncate max-w-[240px] sm:max-w-[340px]"
-                        title={item.defecto}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Izquierda: Flujos con barras de progreso */}
+            <div className="lg:col-span-5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Flujos de detección (clic para filtrar)
+                </span>
+                {filtroRutaSeleccionada && (
+                  <button
+                    type="button"
+                    onClick={() => setFiltroRutaSeleccionada(null)}
+                    className="text-[11px] font-bold text-[#1e4f9c] hover:underline cursor-pointer"
+                  >
+                    Ver todos
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                {(() => {
+                  const maxParesRuta = Math.max(...rutasCruzadasOrdenadas.map((r) => r.pares), 1);
+                  return rutasCruzadasOrdenadas.map((ruta) => {
+                    const claveRuta = `${ruta.origenId}_${ruta.detectorId}`;
+                    const estaSeleccionada = filtroRutaSeleccionada === claveRuta;
+                    const ancho = (ruta.pares / maxParesRuta) * 100;
+                    return (
+                      <button
+                        type="button"
+                        key={claveRuta}
+                        onClick={() =>
+                          setFiltroRutaSeleccionada((prev) =>
+                            prev === claveRuta ? null : claveRuta,
+                          )
+                        }
+                        className={`w-full rounded-xl border p-2.5 text-left transition-all cursor-pointer space-y-1.5 ${
+                          estaSeleccionada
+                            ? 'border-amber-400 bg-amber-50/80 ring-2 ring-amber-400/30'
+                            : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300'
+                        }`}
                       >
-                        {item.defecto}
-                      </td>
-                      <td className="py-2 px-3 whitespace-nowrap">
-                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 font-bold text-[11px] uppercase tracking-wide">
-                          {item.origenNombre}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200/80 font-bold text-[11px] uppercase tracking-wide">
-                          <span className="text-slate-400 font-normal">en</span>
-                          <span>{item.detectorNombre}</span>
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono font-extrabold text-amber-700">
-                        {item.defectos}
-                      </td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-800">
-                        {item.pares}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-1.5 font-bold min-w-0">
+                            <span className="text-amber-800 uppercase truncate">
+                              {ruta.origenNombre}
+                            </span>
+                            <span className="text-slate-400">→</span>
+                            <span className="text-[#1e4f9c] uppercase truncate">
+                              {ruta.detectorNombre}
+                            </span>
+                          </div>
+                          <span className="font-codigo font-bold text-slate-800 shrink-0 tabular-nums">
+                            {ruta.pares} prs{' '}
+                            <span className="text-[10px] font-normal text-slate-400">
+                              ({ruta.defectos} def)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-600"
+                            style={{ width: `${Math.max(4, ancho)}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
             </div>
 
-            {/* Alternar entre Top 10 y Todos cuando hay más de 10 elementos y no hay filtro por ruta */}
-            {!filtroRutaSeleccionada && defectosCruzadosFiltrados.length > 10 && (
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-2xs text-slate-500">
-                  Mostrando {defectosCruzadosVisibles.length} de {defectosCruzadosFiltrados.length} tipos de defectos cruzados
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMostrarTodosCruzados((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-primary hover:text-brand-primary-dark hover:underline transition-colors py-1 px-2.5 rounded-md hover:bg-slate-50"
-                >
-                  <span>
-                    {mostrarTodosCruzados
-                      ? 'Mostrar solo Top 10'
-                      : `Ver todos los ${defectosCruzadosFiltrados.length} defectos cruzados`}
+            {/* Derecha: Lista compacta de defectos cruzados */}
+            <div className="lg:col-span-7 space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                Detalle de defectos cruzados
+              </span>
+
+              {defectosCruzadosFiltrados.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400 italic bg-slate-50/40 rounded-lg border border-dashed border-slate-200">
+                  No hay defectos para el flujo seleccionado.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                  {defectosCruzadosVisibles.map((item, idx) => (
+                    <div
+                      key={`${item.clave}_${item.origenId}_${item.detectorId}_${idx}`}
+                      className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-codigo text-[11px] font-bold text-slate-400 shrink-0">
+                            {idx + 1}.
+                          </span>
+                          <span
+                            className="text-xs font-semibold text-slate-800 truncate"
+                            title={item.defecto}
+                          >
+                            {item.defecto}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase flex-wrap">
+                          <span className="rounded bg-amber-50 text-amber-800 border border-amber-200/80 px-1.5 py-0.5">
+                            {item.origenNombre}
+                          </span>
+                          <span className="text-slate-400">→</span>
+                          <span className="rounded bg-sky-50 text-sky-800 border border-sky-200/80 px-1.5 py-0.5">
+                            en {item.detectorNombre}
+                          </span>
+                          <span className="font-codigo font-normal text-slate-400 ml-1">
+                            #{item.clave}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <span className="block font-codigo text-sm font-black text-slate-900 tabular-nums">
+                          {item.pares} <span className="text-[10px] font-normal text-slate-400">prs</span>
+                        </span>
+                        <span className="block font-codigo text-[10px] font-bold text-amber-700 tabular-nums">
+                          {item.defectos} def
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!filtroRutaSeleccionada && defectosCruzadosFiltrados.length > 10 && (
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-[11px] text-slate-500">
+                    Mostrando {defectosCruzadosVisibles.length} de {defectosCruzadosFiltrados.length} tipos
                   </span>
-                  <Icon
-                    name={mostrarTodosCruzados ? 'expand_less' : 'expand_more'}
-                    size="16px"
-                  />
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodosCruzados((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1e4f9c] hover:underline py-1 px-2 rounded-md hover:bg-slate-50 cursor-pointer"
+                  >
+                    <span>
+                      {mostrarTodosCruzados
+                        ? 'Mostrar solo Top 10'
+                        : `Ver todos (${defectosCruzadosFiltrados.length})`}
+                    </span>
+                    <Icon
+                      name={mostrarTodosCruzados ? 'expand_less' : 'expand_more'}
+                      size="16px"
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
