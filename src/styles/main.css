@@ -520,6 +520,11 @@
     print-color-adjust: exact;
     background: #ffffff !important;
   }
+
+  .recharts-tooltip-wrapper,
+  .recharts-tooltip-cursor {
+    display: none !important;
+  }
 }
 
 
