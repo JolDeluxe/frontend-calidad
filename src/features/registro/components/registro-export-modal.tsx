@@ -307,7 +307,7 @@ export function RegistroExportModal({
 
   // Para modalidad 'rango', periodos.dias solo incluye el mes seleccionado; consultar el total exacto en servidor
   useEffect(() => {
-    if (!isOpen || filtros.periodo !== 'rango' || !estadoConsulta.puedeConsultar || coincideConVistaActual) {
+    if (!isOpen || filtros.periodo !== 'rango' || !estadoConsulta.listo || coincideConVistaActual) {
       setCalculandoConteoRango(false);
       return;
     }
@@ -331,10 +331,11 @@ export function RegistroExportModal({
         })
         .then((res) => {
           if (cancelado) return;
-          const total = Number(res.pagination?.total ?? 0);
+          const totalDef = Number(res.totalDefectos ?? res.total ?? 0);
+          const totalInsp = Number(res.totalInspecciones ?? res.total ?? 0);
           setVolumenDetectadoServidor({
-            totalDefectos: total,
-            totalInspecciones: total,
+            totalDefectos: totalDef,
+            totalInspecciones: totalInsp,
           });
         })
         .catch(() => {
@@ -351,7 +352,7 @@ export function RegistroExportModal({
     };
   }, [
     isOpen,
-    estadoConsulta.puedeConsultar,
+    estadoConsulta.listo,
     coincideConVistaActual,
     filtros.periodo,
     filtros.fechaDesde,
