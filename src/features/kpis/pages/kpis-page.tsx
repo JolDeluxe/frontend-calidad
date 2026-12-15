@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/icon';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/modal';
 import { kpisApi } from '../api/kpis-api';
 import { GenerarJuntaModal } from '../components/generar-junta-modal';
+import { KpiCalidadTotalPlantaCard } from '../components/kpi-calidad-total-planta';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
 import { GraficoControlBandas, KpiGraficosControl } from '../components/kpi-graficos-control';
 import { KpiTopCorteAdornoCard } from '../components/kpi-top-corte-adorno';
@@ -543,6 +544,14 @@ export function KpisPage() {
                     <KpiGraficosControl
                       tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
                       tendenciaCsc={data.tendenciaCsc}
+                      semanaIso={data.semana.semanaIso}
+                      anioIso={data.semana.anioIso}
+                    />
+
+                    <KpiCalidadTotalPlantaCard
+                      tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
+                      tendenciaCsc={data.tendenciaCsc}
+                      metaGeneralPct={data.resumenPlanta.metaGeneralPct}
                       semanaIso={data.semana.semanaIso}
                       anioIso={data.semana.anioIso}
                     />
