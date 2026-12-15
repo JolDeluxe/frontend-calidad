@@ -3,6 +3,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/moda
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { DefectoClasificacionIndicator } from './defecto-clasificacion-indicator';
+import { DefectoLineaExclusivaBadge } from './defecto-linea-exclusiva-badge';
 import type { Defecto } from '../types/defectos.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
@@ -92,6 +93,7 @@ export function DefectoDetailModal({
                 {defecto.clave}
               </span>
               <DefectoClasificacionIndicator clasificacion={defecto.clasificacion} />
+              <DefectoLineaExclusivaBadge lineaExclusiva={defecto.lineaExclusiva} />
               <div className="flex items-center gap-1.5 text-sm text-gray-800">
                 <span className="text-xs text-text-muted">Departamento:</span>
                 <span className="font-medium text-gray-800">{defecto.departamento?.nombre || 'CORTE'}</span>

@@ -8,7 +8,11 @@ import {
   type SesionOfflineStore,
   type TerminalProfileStore,
 } from '@/lib/db/idb-database';
-import type { Defecto } from '@/features/defectos/types/defectos.types';
+import type { Defecto, LineaExclusivaDefecto } from '@/features/defectos/types/defectos.types';
+import {
+  esDefectoCompatibleConLinea,
+  mensajeIncompatibilidadLinea,
+} from '@/features/defectos/utils/linea-exclusiva.utils';
 import {
   terminalStorage,
   type TerminalPublicInfo,
@@ -314,7 +318,7 @@ export class CatalogoOfflineService {
         'meta_sincronizacion',
         'defectos_cache_version',
       );
-      if (metaVersion?.valor !== 3) {
+      if (metaVersion?.valor !== 4) {
         // Purga preventiva de defectos residuales o corruptos
         await idbDatabase.clear('cat_defectos');
       }
@@ -390,6 +394,7 @@ export class CatalogoOfflineService {
             etapaId,
             etapasPermitidasIds,
             lineasIds: Array.from(lineasSet),
+            lineaExclusiva: d.lineaExclusiva ?? null,
             activo: d.activo !== false && !d.eliminadoEn,
             permitidoEnEtapa: true,
           });
@@ -404,7 +409,7 @@ export class CatalogoOfflineService {
 
         await idbDatabase.put('meta_sincronizacion', {
           clave: 'defectos_cache_version',
-          valor: 3,
+          valor: 4,
           actualizadoEn: new Date().toISOString(),
         });
 
@@ -491,6 +496,7 @@ export class CatalogoOfflineService {
           etapaId,
           etapasPermitidasIds,
           lineasIds: Array.from(lineasSet),
+          lineaExclusiva: d.lineaExclusiva ?? null,
           activo: Boolean(d.activo) && !d.eliminadoEn,
           permitidoEnEtapa: true,
         });
@@ -818,8 +824,9 @@ export class CatalogoOfflineService {
   async validarDefectoLocalParaCaptura(
     clave: number,
     etapaIdOrIds?: number | number[],
+    lineaTexto?: string | null,
   ): Promise<{
-    estado: 'VALIDO' | 'INEXISTENTE' | 'INACTIVO' | 'NO_PERMITIDO' | 'SIN_CATALOGO';
+    estado: 'VALIDO' | 'INEXISTENTE' | 'INACTIVO' | 'NO_PERMITIDO' | 'NO_PERMITIDO_LINEA' | 'SIN_CATALOGO';
     mensaje: string;
     defecto: Defecto | null;
   }> {
@@ -909,6 +916,14 @@ export class CatalogoOfflineService {
       }
     }
 
+    if (encontrado.lineaExclusiva && !esDefectoCompatibleConLinea(encontrado.lineaExclusiva, lineaTexto)) {
+      return {
+        estado: 'NO_PERMITIDO_LINEA',
+        mensaje: mensajeIncompatibilidadLinea(encontrado.lineaExclusiva, lineaTexto),
+        defecto: null,
+      };
+    }
+
     const etapaSincronizadaId = typeof metaEtapa?.valor === 'number' ? metaEtapa.valor : null;
     const etapasIds =
       Array.isArray(encontrado.etapasPermitidasIds) && encontrado.etapasPermitidasIds.length > 0
@@ -925,6 +940,7 @@ export class CatalogoOfflineService {
       defecto: encontrado.defecto,
       clasificacion: encontrado.clasificacion,
       departamentoId: encontrado.departamentoId,
+      lineaExclusiva: encontrado.lineaExclusiva ?? null,
       activo: Boolean(encontrado.activo),
       creadoPor: 0,
       creadoEn: new Date(0).toISOString(),
@@ -969,6 +985,7 @@ export class CatalogoOfflineService {
     departamentoId?: number;
     lineaId?: number;
     lineasIds?: number[];
+    lineaExclusiva?: LineaExclusivaDefecto | 'COMPARTIDO';
     activo?: boolean;
     soloEliminados?: boolean;
     page?: number;
@@ -1060,6 +1077,12 @@ export class CatalogoOfflineService {
           return false;
         }
 
+        if (filtros.lineaExclusiva === 'COMPARTIDO') {
+          if (d.lineaExclusiva) return false;
+        } else if (filtros.lineaExclusiva === 'L1' || filtros.lineaExclusiva === 'L2') {
+          if (d.lineaExclusiva !== filtros.lineaExclusiva) return false;
+        }
+
         if (filtros.lineaId && Array.isArray(d.lineasIds) && d.lineasIds.length > 0) {
           if (!d.lineasIds.includes(filtros.lineaId)) return false;
         } else if (
@@ -1103,6 +1126,7 @@ export class CatalogoOfflineService {
         defecto: d.defecto,
         clasificacion: d.clasificacion,
         departamentoId: d.departamentoId,
+        lineaExclusiva: d.lineaExclusiva ?? null,
         activo: d.activo !== false,
         creadoPor: 0,
         creadoEn: actualizadoEn || new Date(0).toISOString(),

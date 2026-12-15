@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { DefectoClasificacionIndicator } from './defecto-clasificacion-indicator';
+import { DefectoLineaExclusivaBadge } from './defecto-linea-exclusiva-badge';
 
 interface DefectosTablaProps {
   defectos: Defecto[];
@@ -19,6 +20,8 @@ interface DefectosTablaProps {
   setBusqueda: (val: string) => void;
   filtroClasificacion: string;
   setFiltroClasificacion: (val: string) => void;
+  filtroLineaExclusiva?: string;
+  setFiltroLineaExclusiva?: (val: string) => void;
   departamentos?: Departamento[];
   filtroDepartamento?: number | null;
   setFiltroDepartamento?: (val: number | null) => void;
@@ -227,6 +230,8 @@ export function DefectosTabla({
   setBusqueda,
   filtroClasificacion,
   setFiltroClasificacion,
+  filtroLineaExclusiva = '',
+  setFiltroLineaExclusiva,
   departamentos = [],
   filtroDepartamento = null,
   setFiltroDepartamento,
@@ -400,6 +405,21 @@ export function DefectosTabla({
             <option value="MENOR">Menor</option>
           </select>
 
+          {/* Selector de Línea (L1 / L2) */}
+          {setFiltroLineaExclusiva && (
+            <select
+              value={filtroLineaExclusiva}
+              onChange={(e) => setFiltroLineaExclusiva(e.target.value)}
+              className="bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-accent/50 cursor-pointer shrink-0 w-32"
+              title="Filtrar por línea del departamento"
+            >
+              <option value="">Línea (Todas)</option>
+              <option value="L1">L1</option>
+              <option value="L2">L2</option>
+              <option value="COMPARTIDO">Sin línea específica</option>
+            </select>
+          )}
+
           {/* Toggle Ver Eliminados: Botón Compacto con Ícono y Tooltip Nativo */}
           <button
             type="button"
@@ -508,8 +528,9 @@ export function DefectosTabla({
                   <th className="py-3 px-4">Descripción del Defecto</th>
                   <th className="py-3 px-4 w-40">Departamento</th>
                   <th className="py-3 px-4 w-32">Clasificación</th>
+                  <th className="py-3 px-4 w-24 text-center">Línea</th>
                   {mostrarColumnaLinea && (
-                    <th className="py-3 px-4 w-36">Línea</th>
+                    <th className="py-3 px-4 w-36">Catálogo</th>
                   )}
                   <th className="py-3 px-4 w-52">Es seleccionable en</th>
                   <th className="py-3 px-4 w-24 text-center">Acciones</th>
@@ -517,7 +538,7 @@ export function DefectosTabla({
               </thead>
               <tbody className="divide-y divide-border/60">
                 {loading ? (
-                  <TableRowsSkeleton columns={mostrarColumnaLinea ? 7 : 6} rows={10} />
+                  <TableRowsSkeleton columns={mostrarColumnaLinea ? 8 : 7} rows={10} />
                 ) : (
                   (() => {
                     let ultimoDeptoId: number | null | undefined = undefined;
@@ -538,7 +559,7 @@ export function DefectosTabla({
                           {esNuevoGrupo && (
                             <tr key={`depto-tabla-${deptoActualId}`} className="bg-app-surface-muted/90 border-y border-border">
                               <td
-                                colSpan={mostrarColumnaLinea ? 7 : 6}
+                                colSpan={mostrarColumnaLinea ? 8 : 7}
                                 className="py-2.5 px-4 font-black text-xs uppercase tracking-wider text-text-primary bg-app-surface-muted"
                               >
                                 <div className="flex items-center gap-2">
@@ -573,6 +594,11 @@ export function DefectosTabla({
                             </td>
                             <td className="py-3.5 px-4">
                               <DefectoClasificacionIndicator clasificacion={def.clasificacion} />
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              {def.lineaExclusiva ? (
+                                <DefectoLineaExclusivaBadge lineaExclusiva={def.lineaExclusiva} compact />
+                              ) : null}
                             </td>
                             {mostrarColumnaLinea && (
                               <td className="py-3.5 px-4">

@@ -14,7 +14,11 @@ import {
 } from '../services/inspecciones-offline.service';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 import type { LineaOperativa, ProduccionLote, LoteCoincidenciaResumen } from '../types/inspecciones.types';
-import type { Defecto } from '@/features/defectos/types/defectos.types';
+import type { Defecto, LineaExclusivaDefecto } from '@/features/defectos/types/defectos.types';
+import {
+  esDefectoCompatibleConLinea,
+  mensajeIncompatibilidadLinea,
+} from '@/features/defectos/utils/linea-exclusiva.utils';
 import { useAuthSession } from '@/providers/auth-provider';
 import {
   CapturaLoteSelector,
@@ -90,6 +94,7 @@ export interface DefectoItemCapturado {
   departamentoResponsableId: number;
   departamentoResponsableNombre: string;
   pares: number;
+  lineaExclusiva?: LineaExclusivaDefecto | null;
 }
 
 export interface DefectoModalCapturaProps {
@@ -604,8 +609,14 @@ export function DefectoModalCaptura({
     }
 
     // Buscar primero en el catálogo ya cargado para la etapa de la terminal
+    const lineaActiva = tieneMultiplesLineas ? lineaCodigo : null;
     const enCatalogoLocal = catalogoDefectos.find((d) => d.clave === num);
     if (enCatalogoLocal) {
+      if (enCatalogoLocal.lineaExclusiva && !esDefectoCompatibleConLinea(enCatalogoLocal.lineaExclusiva, lineaActiva)) {
+        setDefectoSeleccionado(null);
+        setErrorDefecto(mensajeIncompatibilidadLinea(enCatalogoLocal.lineaExclusiva, lineaActiva));
+        return null;
+      }
       setDefectoSeleccionado(enCatalogoLocal);
       setErrorDefecto(null);
       return enCatalogoLocal;
@@ -622,6 +633,7 @@ export function DefectoModalCaptura({
       const validacionLocal = await catalogoOfflineService.validarDefectoLocalParaCaptura(
         num,
         etapasEfectivasIds ?? departamentoAuditor?.id,
+        lineaActiva,
       );
       if (validacionLocal.estado === 'VALIDO' && validacionLocal.defecto) {
         setDefectoSeleccionado(validacionLocal.defecto);
@@ -643,6 +655,7 @@ export function DefectoModalCaptura({
           num,
           departamentoAuditor?.id || etapasEfectivasIds![0],
           etapasEfectivasIds,
+          lineaActiva ?? undefined,
         );
         if (validacion.estado === 'VALIDO' && validacion.defecto) {
           setDefectoSeleccionado(validacion.defecto);
@@ -664,6 +677,11 @@ export function DefectoModalCaptura({
 
       if (resp.items && resp.items.length > 0) {
         const d = resp.items[0];
+        if (d.lineaExclusiva && !esDefectoCompatibleConLinea(d.lineaExclusiva, lineaActiva)) {
+          setDefectoSeleccionado(null);
+          setErrorDefecto(mensajeIncompatibilidadLinea(d.lineaExclusiva, lineaActiva));
+          return null;
+        }
         setDefectoSeleccionado(d);
         setErrorDefecto(null);
         return d;
@@ -676,6 +694,7 @@ export function DefectoModalCaptura({
       const validacionLocal = await catalogoOfflineService.validarDefectoLocalParaCaptura(
         num,
         etapasEfectivasIds ?? departamentoAuditor?.id,
+        lineaActiva,
       );
       if (validacionLocal.estado === 'VALIDO' && validacionLocal.defecto) {
         setDefectoSeleccionado(validacionLocal.defecto);
@@ -707,7 +726,16 @@ export function DefectoModalCaptura({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [claveDefecto, isOpen]);
+  }, [claveDefecto, lineaCodigo, isOpen]);
+
+  // Si cambia la línea activa, validar que el defecto seleccionado siga siendo compatible
+  useEffect(() => {
+    if (!tieneMultiplesLineas || !defectoSeleccionado?.lineaExclusiva) return;
+    if (!esDefectoCompatibleConLinea(defectoSeleccionado.lineaExclusiva, lineaCodigo)) {
+      setErrorDefecto(mensajeIncompatibilidadLinea(defectoSeleccionado.lineaExclusiva, lineaCodigo));
+      setDefectoSeleccionado(null);
+    }
+  }, [lineaCodigo, tieneMultiplesLineas, defectoSeleccionado]);
 
   // Cerrar selector al hacer click afuera
   useEffect(() => {
@@ -751,6 +779,13 @@ export function DefectoModalCaptura({
       return;
     }
 
+    const lineaActiva = tieneMultiplesLineas ? lineaCodigo : null;
+    if (defectoAUsar.lineaExclusiva && !esDefectoCompatibleConLinea(defectoAUsar.lineaExclusiva, lineaActiva)) {
+      setErrorDefecto(mensajeIncompatibilidadLinea(defectoAUsar.lineaExclusiva, lineaActiva));
+      setDefectoSeleccionado(null);
+      return;
+    }
+
     const deptoId =
       defectoAUsar.departamento?.id ||
       defectoAUsar.departamentoId ||
@@ -783,6 +818,7 @@ export function DefectoModalCaptura({
         departamentoResponsableId: deptoId,
         departamentoResponsableNombre: deptoNom,
         pares: paresDefecto,
+        lineaExclusiva: defectoAUsar.lineaExclusiva ?? null,
       };
 
       return [item, ...prev];
@@ -815,6 +851,21 @@ export function DefectoModalCaptura({
 
     if (defectosCapturados.length === 0) {
       setErrorGuardado('Agregue al menos un defecto antes de guardar la inspección');
+      return;
+    }
+
+    const lineaActiva = tieneMultiplesLineas ? lineaCodigo : null;
+    const defectoIncompatible = defectosCapturados.find((d) => {
+      const excl = d.lineaExclusiva ?? catalogoDefectos.find((c) => c.id === d.defectoId)?.lineaExclusiva;
+      return excl && !esDefectoCompatibleConLinea(excl, lineaActiva);
+    });
+    if (defectoIncompatible) {
+      const excl =
+        defectoIncompatible.lineaExclusiva ??
+        catalogoDefectos.find((c) => c.id === defectoIncompatible.defectoId)?.lineaExclusiva!;
+      setErrorGuardado(
+        `El defecto #${defectoIncompatible.clave} no puede guardarse en ${lineaActiva}: ${mensajeIncompatibilidadLinea(excl, lineaActiva)}`,
+      );
       return;
     }
 
@@ -1044,6 +1095,7 @@ export function DefectoModalCaptura({
                 loteActivo={!!loteActivo}
                 departamentoAuditorId={departamentoAuditor?.id}
                 departamentosTerminalIds={etapasTerminalIds}
+                lineaActiva={tieneMultiplesLineas ? lineaCodigo : null}
                 claveDefecto={claveDefecto}
                 setClaveDefecto={setClaveDefecto}
                 claveInputRef={claveInputRef}

@@ -11,11 +11,13 @@ import type { Departamento, Linea } from '@/features/departamentos/types/departa
 import type {
   ClasificacionDefecto,
   GrupoCodificacion,
+  LineaExclusivaDefecto,
   LoteDefectosPayload,
   LotePreviewResponse,
 } from '../types/defectos.types';
 import { crearFilaVacia, type FilaLoteEditable } from '../utils/pegado-excel';
 import { DefectoDepartamentosSelector } from './defecto-departamentos-selector';
+import { LineaExclusivaSelector } from './defecto-linea-exclusiva-badge';
 import {
   DefectoCargaMasivaTabla,
   generarIdFila,
@@ -35,6 +37,7 @@ export interface DefectoFormCreateModalProps {
     clasificacion: ClasificacionDefecto;
     departamentoId: number;
     lineaId?: number;
+    lineaExclusiva?: LineaExclusivaDefecto | null;
     departamentosIds: number[];
   }) => Promise<void>;
   onPreviewLote: (data: LoteDefectosPayload) => Promise<LotePreviewResponse>;
@@ -100,6 +103,7 @@ export function DefectoFormCreateModal({
 
   const [defecto, setDefecto] = useState('');
   const [clasificacion, setClasificacion] = useState<ClasificacionDefecto>('MENOR');
+  const [lineaExclusiva, setLineaExclusiva] = useState<'' | LineaExclusivaDefecto>('');
   const [selectedDeptosMap, setSelectedDeptosMap] = useState<Record<number, boolean>>({});
 
   const [filas, setFilas] = useState<FilaLoteEditable[]>([]);
@@ -122,6 +126,7 @@ export function DefectoFormCreateModal({
     setGrupoError(null);
     setDefecto('');
     setClasificacion('MENOR');
+    setLineaExclusiva('');
     setClasifDefecto('MENOR');
     setSelectedDeptosMap(Object.fromEntries(departamentos.map((d) => [d.id, false])));
     setFilas([crearFilaVacia(generarIdFila(), 'MENOR')]);
@@ -146,6 +151,9 @@ export function DefectoFormCreateModal({
   if (!isOpen) return null;
 
   const hayLineaSeleccionada = typeof lineaId === 'number' && lineaId > 0;
+  const deptoSeleccionado = departamentos.find((d) => d.id === departamentoId);
+  const numeroLineasDepto = Math.max(1, deptoSeleccionado?.numeroLineas ?? 1);
+  const lineaExclusivaEfectiva = numeroLineasDepto > 1 && lineaExclusiva ? lineaExclusiva : null;
 
   const deptosDeLinea = hayLineaSeleccionada
     ? departamentos
@@ -166,10 +174,12 @@ export function DefectoFormCreateModal({
     return {
       lineaId: Number(lineaId),
       departamentoId: Number(departamentoId),
+      lineaExclusiva: lineaExclusivaEfectiva,
       filas: filas.map((f) => ({
         clave: f.clave && !isNaN(Number(f.clave)) ? Number(f.clave) : undefined,
         descripcion: f.descripcion,
         clasificacion: f.clasificacion,
+        lineaExclusiva: lineaExclusivaEfectiva,
       })),
       departamentosIds: Array.from(deptosIdsSet),
       etapasPermitidasIds: Array.from(deptosIdsSet),
@@ -219,6 +229,7 @@ export function DefectoFormCreateModal({
         clasificacion,
         departamentoId,
         lineaId: typeof lineaId === 'number' && lineaId > 0 ? lineaId : undefined,
+        lineaExclusiva: lineaExclusivaEfectiva,
         departamentosIds: Array.from(deptosIdsSet),
       });
       onClose();
@@ -322,6 +333,10 @@ export function DefectoFormCreateModal({
                 onChange={(e) => {
                   const nuevoDeptoId = e.target.value ? Number(e.target.value) : '';
                   setDepartamentoId(nuevoDeptoId);
+                  const deptoObj = departamentos.find((d) => d.id === nuevoDeptoId);
+                  if ((deptoObj?.numeroLineas ?? 1) <= 1) {
+                    setLineaExclusiva('');
+                  }
                   cambiarFilas(filas);
                   if (nuevoDeptoId) {
                     const nextMap = resolverEvaluadoresSugeridos(nuevoDeptoId, departamentos, lineaId);
@@ -338,6 +353,16 @@ export function DefectoFormCreateModal({
               </Select>
             </div>
           </div>
+
+          <LineaExclusivaSelector
+            numeroLineas={numeroLineasDepto}
+            value={lineaExclusiva}
+            disabled={isWorking}
+            onChange={(val) => {
+              setLineaExclusiva(val);
+              setPreview(null);
+            }}
+          />
 
           {modo === 'individual' ? (
             <>

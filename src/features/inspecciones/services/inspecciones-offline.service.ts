@@ -8,6 +8,10 @@ import {
   IdbStorageError,
 } from '@/lib/db/idb-database';
 import { catalogoOfflineService } from '@/features/catalogo-offline/services/catalogo-offline.service';
+import {
+  esDefectoCompatibleConLinea,
+  mensajeIncompatibilidadLinea,
+} from '@/features/defectos/utils/linea-exclusiva.utils';
 import { terminalStorage } from '@/features/terminales/services/terminal-storage';
 import type { CreateInspeccionPayload, InspeccionFilaResponse } from '../types/inspecciones.types';
 
@@ -284,6 +288,17 @@ export class InspeccionesOfflineService {
       throw new Error('Debe agregar al menos un defecto a la inspección.');
     }
 
+    const deptoAuditorTieneMultiplesLineas =
+      (cachedTerminal?.numeroLineas ?? 1) > 1 ||
+      Boolean(
+        cachedTerminal?.departamentos?.some(
+          (d) => d.departamentoId === departamentoAuditoriaId && d.numeroLineas > 1,
+        ),
+      );
+    const lineaActivaExclusividad = deptoAuditorTieneMultiplesLineas
+      ? params.payload.lineaTexto?.trim() || 'L1'
+      : null;
+
     const defectosLocales = await catalogoOfflineService.getDefectosLocales();
     const mapaDefectos = new Map(defectosLocales.map((d) => [d.id, d]));
     if (defectosLocales.length > 0) {
@@ -292,6 +307,14 @@ export class InspeccionesOfflineService {
         if (!defLocal || !defLocal.permitidoEnEtapa) {
           throw new Error(
             `El defecto seleccionado (ID ${det.defectoId}) no está autorizado para la etapa de esta terminal.`,
+          );
+        }
+        if (
+          defLocal.lineaExclusiva &&
+          !esDefectoCompatibleConLinea(defLocal.lineaExclusiva, lineaActivaExclusividad)
+        ) {
+          throw new Error(
+            `El defecto #${defLocal.clave} no está permitido: ${mensajeIncompatibilidadLinea(defLocal.lineaExclusiva, lineaActivaExclusividad)}`,
           );
         }
         if (!Number.isInteger(det.paresDefectuosos) || det.paresDefectuosos < 1) {

@@ -76,6 +76,7 @@ export interface DefectoOfflineStore {
   etapaId?: number;
   etapasPermitidasIds?: number[];
   lineasIds?: number[];
+  lineaExclusiva?: 'L1' | 'L2' | null;
   activo?: boolean;
   permitidoEnEtapa: boolean;
 }

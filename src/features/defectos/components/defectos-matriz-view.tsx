@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Defecto } from '../types/defectos.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { DefectoClasificacionIndicator } from './defecto-clasificacion-indicator';
+import { DefectoLineaExclusivaBadge } from './defecto-linea-exclusiva-badge';
 
 export interface DefectosMatrizViewProps {
   defectos: Defecto[];
@@ -20,6 +21,8 @@ export interface DefectosMatrizViewProps {
   setBusqueda: (val: string) => void;
   filtroClasificacion: string;
   setFiltroClasificacion: (val: string) => void;
+  filtroLineaExclusiva?: string;
+  setFiltroLineaExclusiva?: (val: string) => void;
   filtroDepartamento?: number | null;
   setFiltroDepartamento?: (val: number | null) => void;
   verEliminados: boolean;
@@ -241,6 +244,8 @@ export function DefectosMatrizView({
   setBusqueda,
   filtroClasificacion,
   setFiltroClasificacion,
+  filtroLineaExclusiva = '',
+  setFiltroLineaExclusiva,
   filtroDepartamento = null,
   setFiltroDepartamento,
   verEliminados,
@@ -340,6 +345,21 @@ export function DefectosMatrizView({
             <option value="MENOR">Menor</option>
           </select>
 
+          {/* Selector de Línea (L1 / L2) */}
+          {setFiltroLineaExclusiva && (
+            <select
+              value={filtroLineaExclusiva}
+              onChange={(e) => setFiltroLineaExclusiva(e.target.value)}
+              className="bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-accent/50 cursor-pointer shrink-0 w-32"
+              title="Filtrar por línea del departamento"
+            >
+              <option value="">Línea (Todas)</option>
+              <option value="L1">L1</option>
+              <option value="L2">L2</option>
+              <option value="COMPARTIDO">Sin línea específica</option>
+            </select>
+          )}
+
           {/* Toggle Ver Eliminados: Botón Compacto con Ícono y Tooltip Nativo */}
           <button
             type="button"
@@ -373,6 +393,9 @@ export function DefectosMatrizView({
               <th className="py-2.5 px-3 w-24 text-center border-r border-slate-200">
                 Clasif.
               </th>
+              <th className="py-2.5 px-2.5 w-20 text-center border-r border-slate-200">
+                Línea
+              </th>
               {/* Columnas de Departamentos de Detección */}
               {etapasOrdenadas.map((etapa) => (
                 <th
@@ -389,10 +412,10 @@ export function DefectosMatrizView({
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs text-slate-800">
             {loading && defectos.length === 0 ? (
-              <TableRowsSkeleton columns={4 + etapasOrdenadas.length} rows={10} />
+              <TableRowsSkeleton columns={5 + etapasOrdenadas.length} rows={10} />
             ) : defectos.length === 0 ? (
               <tr>
-                <td colSpan={4 + etapasOrdenadas.length} className="py-12 px-4 text-center">
+                <td colSpan={5 + etapasOrdenadas.length} className="py-12 px-4 text-center">
                   {sinConexion ? (
                     <div className="flex flex-col items-center justify-center text-amber-900">
                       <div className="h-11 w-11 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mb-2.5">
@@ -472,11 +495,11 @@ export function DefectosMatrizView({
                   const isEliminado = Boolean(def.eliminadoEn);
 
                   return (
-                    <>
+                    <Fragment key={def.id}>
                       {esNuevoGrupo && (
-                        <tr key={`depto-matriz-${deptoActualId}`} className="bg-slate-100/90 border-y-2 border-slate-300">
+                        <tr className="bg-slate-100/90 border-y-2 border-slate-300">
                           <td
-                            colSpan={4 + etapasOrdenadas.length}
+                            colSpan={5 + etapasOrdenadas.length}
                             className="py-2 px-4 sticky left-0 z-20 font-black text-xs uppercase tracking-wider text-slate-800 bg-slate-100/95"
                           >
                             <div className="flex items-center gap-2">
@@ -487,7 +510,6 @@ export function DefectosMatrizView({
                         </tr>
                       )}
                       <tr
-                        key={def.id}
                         className={`transition-colors hover:bg-slate-50/80 ${
                           isEliminado ? 'bg-rose-50/30' : ''
                         }`}
@@ -540,6 +562,13 @@ export function DefectosMatrizView({
                         </div>
                       </td>
 
+                      {/* Línea exclusiva del departamento (vacío si aplica a todas) */}
+                      <td className="py-2 px-2.5 text-center border-r border-slate-200 whitespace-nowrap">
+                        {def.lineaExclusiva ? (
+                          <DefectoLineaExclusivaBadge lineaExclusiva={def.lineaExclusiva} compact />
+                        ) : null}
+                      </td>
+
                       {/* Celdas de Departamentos de Detección: Palomita (Permitido) / Tachita (Bloqueado) interactivo */}
                       {etapasOrdenadas.map((etapa) => {
                         const permitido = etapa.id > 0
@@ -586,7 +615,7 @@ export function DefectosMatrizView({
                         );
                       })}
                     </tr>
-                    </>
+                    </Fragment>
                   );
                 });
               })()

@@ -10,7 +10,7 @@ import type {
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
 export interface ValidacionDefectoCaptura {
-  estado: 'VALIDO' | 'INEXISTENTE' | 'INACTIVO' | 'NO_PERMITIDO';
+  estado: 'VALIDO' | 'INEXISTENTE' | 'INACTIVO' | 'NO_PERMITIDO' | 'NO_PERMITIDO_LINEA';
   mensaje: string;
   defecto: Defecto | null;
 }
@@ -20,6 +20,7 @@ export const defectosApi = {
     clave: number,
     etapaId: number,
     etapasIds?: number[],
+    lineaTexto?: string,
   ): Promise<ValidacionDefectoCaptura> => {
     const query = new URLSearchParams();
     query.set('clave', String(clave));
@@ -27,6 +28,9 @@ export const defectosApi = {
       query.set('etapasIds', etapasIds.join(','));
     } else if (etapaId) {
       query.set('etapaId', String(etapaId));
+    }
+    if (lineaTexto && lineaTexto.trim()) {
+      query.set('lineaTexto', lineaTexto.trim());
     }
     const res = await httpClient.get<ApiResponse<ValidacionDefectoCaptura>>(
       `/defectos/validar-captura?${query.toString()}`,
@@ -45,6 +49,7 @@ export const defectosApi = {
     categoriaDepartamentoId?: number;
     lineaId?: number;
     lineasIds?: number[];
+    lineaExclusiva?: 'L1' | 'L2' | 'COMPARTIDO';
     activo?: boolean;
     incluirEliminados?: boolean;
     soloEliminados?: boolean;
@@ -65,6 +70,7 @@ export const defectosApi = {
     if (params?.categoriaDepartamentoId) query.set('categoriaDepartamentoId', params.categoriaDepartamentoId.toString());
     if (params?.lineaId) query.set('lineaId', params.lineaId.toString());
     if (params?.lineasIds && params.lineasIds.length > 0) query.set('lineasIds', params.lineasIds.join(','));
+    if (params?.lineaExclusiva) query.set('lineaExclusiva', params.lineaExclusiva);
     if (params?.activo !== undefined) query.set('activo', params.activo.toString());
     if (params?.incluirEliminados) query.set('incluirEliminados', 'true');
     if (params?.soloEliminados) query.set('soloEliminados', 'true');
@@ -87,6 +93,7 @@ export const defectosApi = {
     clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
     departamentoId?: number;
     lineaId?: number;
+    lineaExclusiva?: 'L1' | 'L2' | null;
     departamentosIds?: number[];
   }) => {
     const res = await httpClient.post<ApiResponse<Defecto>>('/defectos', data);
@@ -109,7 +116,15 @@ export const defectosApi = {
     return res.data!;
   },
 
-  updateDefecto: async (id: number, data: { defecto?: string; clasificacion?: 'CRITICO' | 'MAYOR' | 'MENOR'; departamentoId?: number }) => {
+  updateDefecto: async (
+    id: number,
+    data: {
+      defecto?: string;
+      clasificacion?: 'CRITICO' | 'MAYOR' | 'MENOR';
+      departamentoId?: number;
+      lineaExclusiva?: 'L1' | 'L2' | null;
+    },
+  ) => {
     const res = await httpClient.patch<ApiResponse<Defecto>>(`/defectos/${id}`, data);
     return res.data!;
   },

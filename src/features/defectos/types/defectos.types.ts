@@ -1,9 +1,14 @@
+export type LineaExclusivaDefecto = 'L1' | 'L2';
+export type FiltroLineaExclusiva = LineaExclusivaDefecto | 'COMPARTIDO';
+
 export interface Defecto {
   id: number;
   clave: number;
   defecto: string;
   clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
   departamentoId?: number;
+  /** 'L1' | 'L2' cuando el defecto es exclusivo de una línea de ACABADO; null/undefined = aplica a todas. */
+  lineaExclusiva?: LineaExclusivaDefecto | null;
   departamento?: {
     id: number;
     codigo: string;
@@ -77,11 +82,13 @@ export interface FilaLotePayload {
   clave?: number;
   descripcion: string;
   clasificacion: string;
+  lineaExclusiva?: 'L1' | 'L2' | null;
 }
 
 export interface LoteDefectosPayload {
   lineaId: number;
   departamentoId: number;
+  lineaExclusiva?: 'L1' | 'L2' | null;
   filas: FilaLotePayload[];
   departamentosIds?: number[];
   etapasPermitidasIds?: number[];

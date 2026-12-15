@@ -6,7 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
-import type { Defecto } from '../types/defectos.types';
+import { LineaExclusivaSelector } from './defecto-linea-exclusiva-badge';
+import type { Defecto, LineaExclusivaDefecto } from '../types/defectos.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
 export interface DefectoFormEditModalProps {
@@ -18,6 +19,7 @@ export interface DefectoFormEditModalProps {
     defecto: string;
     clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
     departamentoId?: number;
+    lineaExclusiva?: LineaExclusivaDefecto | null;
     nuevaClave?: number;
     departamentosList?: Array<{ departamentoId: number; activo: boolean }>;
   }) => Promise<void>;
@@ -33,6 +35,7 @@ export function DefectoFormEditModal({
   const [formDefecto, setFormDefecto] = useState('');
   const [formClasificacion, setFormClasificacion] = useState<'CRITICO' | 'MAYOR' | 'MENOR'>('MENOR');
   const [formDepartamentoId, setFormDepartamentoId] = useState<number>(2);
+  const [formLineaExclusiva, setFormLineaExclusiva] = useState<'' | LineaExclusivaDefecto>('');
   const [mostrarEditarClave, setMostrarEditarClave] = useState(false);
   const [formNuevaClave, setFormNuevaClave] = useState('');
   const [selectedDeptosMap, setSelectedDeptosMap] = useState<Record<number, boolean>>({});
@@ -45,6 +48,7 @@ export function DefectoFormEditModal({
       setFormDefecto(defecto.defecto);
       setFormClasificacion(defecto.clasificacion);
       setFormDepartamentoId(defecto.departamento?.id || defecto.departamentoId || 2);
+      setFormLineaExclusiva(defecto.lineaExclusiva ?? '');
       setMostrarEditarClave(false);
       setFormNuevaClave(defecto.clave.toString());
       setBusquedaDepto('');
@@ -105,6 +109,10 @@ export function DefectoFormEditModal({
         defecto: formDefecto.trim(),
         clasificacion: formClasificacion,
         departamentoId: formDepartamentoId,
+        lineaExclusiva:
+          (departamentos.find((d) => d.id === formDepartamentoId)?.numeroLineas ?? 1) > 1 && formLineaExclusiva
+            ? formLineaExclusiva
+            : null,
         nuevaClave: vaACambiarClave ? nuevaClaveNum : undefined,
         departamentosList,
       });
@@ -160,7 +168,14 @@ export function DefectoFormEditModal({
               </Label>
               <Select
                 value={formDepartamentoId.toString()}
-                onChange={(e) => setFormDepartamentoId(Number(e.target.value))}
+                onChange={(e) => {
+                  const nextId = Number(e.target.value);
+                  setFormDepartamentoId(nextId);
+                  const deptoObj = departamentos.find((d) => d.id === nextId);
+                  if ((deptoObj?.numeroLineas ?? 1) <= 1) {
+                    setFormLineaExclusiva('');
+                  }
+                }}
               >
                 {departamentos.map((dep) => (
                   <option key={dep.id} value={dep.id.toString()}>
@@ -184,6 +199,16 @@ export function DefectoFormEditModal({
               </Select>
             </div>
           </div>
+
+          <LineaExclusivaSelector
+            numeroLineas={Math.max(
+              1,
+              departamentos.find((d) => d.id === formDepartamentoId)?.numeroLineas ??
+                (formLineaExclusiva ? 2 : 1),
+            )}
+            value={formLineaExclusiva}
+            onChange={setFormLineaExclusiva}
+          />
 
           {/* Sección de Selección de Departamentos Disponibles */}
           {departamentos.length > 0 && (

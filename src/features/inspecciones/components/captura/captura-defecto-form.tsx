@@ -5,11 +5,14 @@ import { Label } from '@/components/ui/label';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import type { Defecto } from '@/features/defectos/types/defectos.types';
+import { DefectoLineaExclusivaBadge } from '@/features/defectos/components/defecto-linea-exclusiva-badge';
+import { esDefectoCompatibleConLinea } from '@/features/defectos/utils/linea-exclusiva.utils';
 
 export interface CapturaDefectoFormProps {
   loteActivo: boolean;
   departamentoAuditorId?: number;
   departamentosTerminalIds?: number[];
+  lineaActiva?: string | null;
   claveDefecto: string;
   setClaveDefecto: (val: string) => void;
   claveInputRef: RefObject<HTMLInputElement | null>;
@@ -39,6 +42,7 @@ export function CapturaDefectoForm({
   loteActivo,
   departamentoAuditorId,
   departamentosTerminalIds,
+  lineaActiva,
   claveDefecto,
   setClaveDefecto,
   claveInputRef,
@@ -205,6 +209,7 @@ export function CapturaDefectoForm({
                         e.preventDefault();
                         const filtrados = catalogoDefectos
                           .filter((d) => {
+                            if (!esDefectoCompatibleConLinea(d.lineaExclusiva, lineaActiva)) return false;
                             if (!filtroTextoDefecto.trim()) return true;
                             const q = filtroTextoDefecto.toLowerCase();
                             return String(d.clave).includes(q) || d.defecto.toLowerCase().includes(q);
@@ -240,6 +245,7 @@ export function CapturaDefectoForm({
                   ) : (
                     catalogoDefectos
                       .filter((d) => {
+                        if (!esDefectoCompatibleConLinea(d.lineaExclusiva, lineaActiva)) return false;
                         if (!filtroTextoDefecto.trim()) return true;
                         const q = filtroTextoDefecto.toLowerCase();
                         return (
@@ -283,6 +289,7 @@ export function CapturaDefectoForm({
                               <div className="flex items-center gap-1.5 truncate min-w-0 flex-1">
                                 <strong className="font-mono text-brand-primary shrink-0">{d.clave} —</strong>
                                 <span className={`truncate ${esDeptoExterno ? 'text-slate-950 dark:text-slate-100 font-medium' : 'text-text-primary'}`}>{d.defecto}</span>
+                                <DefectoLineaExclusivaBadge lineaExclusiva={d.lineaExclusiva} compact />
                               </div>
 
                               {/* Columna / punto fijo a la derecha para el departamento cuando es externo */}

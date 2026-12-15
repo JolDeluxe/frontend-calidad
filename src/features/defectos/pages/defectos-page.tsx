@@ -4,7 +4,9 @@ import { defectosApi } from '../api/defectos-api';
 import type {
   Defecto,
   ClasificacionDefecto,
+  FiltroLineaExclusiva,
   GrupoCodificacion,
+  LineaExclusivaDefecto,
   LoteDefectosPayload,
   LotePreviewResponse,
 } from '../types/defectos.types';
@@ -60,6 +62,11 @@ export function DefectosPage() {
   const filtroClasificacion = searchParams.get('clasif') || '';
   const deptoParam = searchParams.get('depto');
   const filtroDepartamento = deptoParam && !isNaN(Number(deptoParam)) ? Number(deptoParam) : null;
+  const exclusivaParam = searchParams.get('exclusiva');
+  const filtroLineaExclusiva: '' | FiltroLineaExclusiva =
+    exclusivaParam === 'L1' || exclusivaParam === 'L2' || exclusivaParam === 'COMPARTIDO'
+      ? exclusivaParam
+      : '';
   const verEliminados = searchParams.get('eliminados') === '1';
 
   // Filtro multi-checkbox de líneas en vista TODAS (ej. lineas=1,2)
@@ -119,6 +126,10 @@ export function DefectosPage() {
 
   const handleSetFiltroDepartamento = (val: number | null) => {
     updateUrlParams({ depto: val ? val.toString() : null, page: null });
+  };
+
+  const handleSetFiltroLineaExclusiva = (val: string) => {
+    updateUrlParams({ exclusiva: val || null, page: null });
   };
 
   const handleSetVerEliminados = (val: boolean) => {
@@ -199,6 +210,7 @@ export function DefectosPage() {
         departamentoId: filtroDepartamento || undefined,
         lineaId: lineaActivaId !== 'TODAS' ? lineaActivaId : undefined,
         lineasIds: lineaActivaId === 'TODAS' && selectedLineas.length > 0 ? selectedLineas : undefined,
+        lineaExclusiva: filtroLineaExclusiva || undefined,
         soloEliminados: verEliminados ? true : undefined,
         page: targetPage,
         limit,
@@ -245,6 +257,7 @@ export function DefectosPage() {
         busqueda: busqueda.trim() || undefined,
         clasificacion: filtroClasificacion || undefined,
         departamentoId: filtroDepartamento || undefined,
+        lineaExclusiva: filtroLineaExclusiva || undefined,
         soloEliminados: verEliminados ? true : undefined,
         page: targetPage,
         limit,
@@ -320,7 +333,7 @@ export function DefectosPage() {
       unsub();
       window.removeEventListener('online', handleOnline);
     };
-  }, [busqueda, filtroClasificacion, filtroDepartamento, verEliminados, lineaActivaId, lineasParam]);
+  }, [busqueda, filtroClasificacion, filtroDepartamento, filtroLineaExclusiva, verEliminados, lineaActivaId, lineasParam]);
 
   // Recargar al cambiar filtros con debounce para la barra de búsqueda general
   useEffect(() => {
@@ -334,7 +347,7 @@ export function DefectosPage() {
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [busqueda, filtroClasificacion, filtroDepartamento, verEliminados, lineaActivaId, lineasParam]);
+  }, [busqueda, filtroClasificacion, filtroDepartamento, filtroLineaExclusiva, verEliminados, lineaActivaId, lineasParam]);
 
   const handleCargarMas = () => {
     if (page < totalPages && !cargandoMas) {
@@ -352,6 +365,7 @@ export function DefectosPage() {
         busqueda: busqueda.trim() || undefined,
         clasificacion: filtroClasificacion || undefined,
         departamentoId: filtroDepartamento || undefined,
+        lineaExclusiva: filtroLineaExclusiva || undefined,
         soloEliminados: verEliminados ? true : undefined,
         page: 1,
         limit: paginasAcumuladas * limit,
@@ -413,6 +427,7 @@ export function DefectosPage() {
     clasificacion: ClasificacionDefecto;
     departamentoId: number;
     lineaId?: number;
+    lineaExclusiva?: LineaExclusivaDefecto | null;
     departamentosIds: number[];
   }) => {
     try {
@@ -452,6 +467,7 @@ export function DefectosPage() {
     defecto: string;
     clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
     departamentoId?: number;
+    lineaExclusiva?: LineaExclusivaDefecto | null;
     nuevaClave?: number;
     departamentosList?: Array<{ departamentoId: number; activo: boolean }>;
   }) => {
@@ -468,6 +484,7 @@ export function DefectosPage() {
         defecto: data.defecto,
         clasificacion: data.clasificacion,
         departamentoId: data.departamentoId,
+        lineaExclusiva: data.lineaExclusiva,
       });
 
       if (data.departamentosList) {
@@ -691,6 +708,8 @@ export function DefectosPage() {
           setFiltroDepartamento={handleSetFiltroDepartamento}
           filtroClasificacion={filtroClasificacion}
           setFiltroClasificacion={handleSetFiltroClasificacion}
+          filtroLineaExclusiva={filtroLineaExclusiva}
+          setFiltroLineaExclusiva={handleSetFiltroLineaExclusiva}
           verEliminados={verEliminados}
           setVerEliminados={handleSetVerEliminados}
           totalItems={totalItems}
@@ -733,6 +752,8 @@ export function DefectosPage() {
           setFiltroDepartamento={handleSetFiltroDepartamento}
           filtroClasificacion={filtroClasificacion}
           setFiltroClasificacion={handleSetFiltroClasificacion}
+          filtroLineaExclusiva={filtroLineaExclusiva}
+          setFiltroLineaExclusiva={handleSetFiltroLineaExclusiva}
           verEliminados={verEliminados}
           setVerEliminados={handleSetVerEliminados}
           puedeCargarMas={page < totalPages}
