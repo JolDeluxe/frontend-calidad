@@ -39,7 +39,7 @@ export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rolCodigo = user?.rol?.codigo || '';
-  const esAdmin = ['SUPER_ADMIN', 'ADMIN', 'COORD'].includes(rolCodigo);
+  const esAdmin = ['SUPER_ADMIN', 'ADMIN', 'COORD', 'INSPECTOR_ADMIN'].includes(rolCodigo);
   const hoyIso = useMemo(() => getHoyMexicoIso(), []);
 
   // 1. Periodos reales disponibles en la base de datos

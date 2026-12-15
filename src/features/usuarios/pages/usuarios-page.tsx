@@ -112,6 +112,7 @@ export function UsuariosPage() {
     ADMIN: 2,
     COORD: 3,
     INSPECTOR: 4,
+    INSPECTOR_ADMIN: 4,
     VISUALIZADOR: 5,
   };
 
@@ -133,9 +134,13 @@ export function UsuariosPage() {
         if (!coincideUsuario && !coincideNombre) return false;
       }
 
-      // Filtro rol
-      if (rolParam && u.rol.codigo !== rolParam) {
-        return false;
+      // Filtro rol (INSPECTOR agrupa también a INSPECTOR_ADMIN sin categoría separada)
+      if (rolParam) {
+        if (rolParam === 'INSPECTOR') {
+          if (u.rol.codigo !== 'INSPECTOR' && u.rol.codigo !== 'INSPECTOR_ADMIN') return false;
+        } else if (u.rol.codigo !== rolParam) {
+          return false;
+        }
       }
 
       return true;
@@ -259,11 +264,13 @@ export function UsuariosPage() {
             title="Filtrar por rol de usuario"
           >
             <option value="">Todos los Roles</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.codigo}>
-                {r.nombre}
-              </option>
-            ))}
+            {roles
+              .filter((r) => r.codigo !== 'INSPECTOR_ADMIN')
+              .map((r) => (
+                <option key={r.id} value={r.codigo}>
+                  {r.nombre}
+                </option>
+              ))}
           </select>
         </div>
 

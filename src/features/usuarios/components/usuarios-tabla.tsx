@@ -117,13 +117,30 @@ export function UsuariosTabla({
 
                   {/* Nombre Completo */}
                   <td className="py-2 px-1.5 xl:px-2.5 font-medium text-text-primary truncate">
-                    <HighlightText text={usr.nombre} highlight={busqueda} />
+                    <span className="inline-flex items-center gap-1.5 max-w-full">
+                      {usr.rol.codigo === 'INSPECTOR_ADMIN' && (
+                        <span
+                          title="Inspector de Calidad con acceso administrativo"
+                          className="inline-flex shrink-0"
+                        >
+                          <Icon
+                            name="star"
+                            size="14px"
+                            fill={true}
+                            className="text-amber-500"
+                          />
+                        </span>
+                      )}
+                      <span className="truncate">
+                        <HighlightText text={usr.nombre} highlight={busqueda} />
+                      </span>
+                    </span>
                   </td>
 
                   {/* Rol */}
                   <td className="py-2 px-1.5 xl:px-2.5 truncate">
                     <span className="font-bold text-slate-800 text-xs">
-                      {usr.rol.nombre}
+                      {usr.rol.codigo === 'INSPECTOR_ADMIN' ? 'Inspector de Calidad' : usr.rol.nombre}
                     </span>
                   </td>
 

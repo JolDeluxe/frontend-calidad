@@ -196,7 +196,9 @@ export function UsuarioFormModal({
               <option value="" disabled>Seleccione un rol...</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.nombre}
+                  {r.codigo === 'INSPECTOR_ADMIN'
+                    ? '★ Inspector de Calidad (Acceso ampliado)'
+                    : r.nombre}
                 </option>
               ))}
             </Select>

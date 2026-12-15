@@ -10,7 +10,7 @@ export function DesktopHeader() {
   const title = getRouteTitle(location.pathname);
   const sidebarExpanded = useUIStore((s) => s.sidebarExpanded);
   const { user, isOfflineMode } = useAuthSession();
-  const puedeProyectar = ['SUPER_ADMIN', 'ADMIN', 'COORD'].includes(
+  const puedeProyectar = ['SUPER_ADMIN', 'ADMIN', 'COORD', 'INSPECTOR_ADMIN'].includes(
     user?.rol?.codigo?.toUpperCase() ?? '',
   );
 

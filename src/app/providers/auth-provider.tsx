@@ -200,7 +200,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setSessionState('confirmed');
 
-      const esInspector = currentUser?.rol?.codigo?.toUpperCase() === 'INSPECTOR';
+      const esInspector = ['INSPECTOR', 'INSPECTOR_ADMIN'].includes(
+        currentUser?.rol?.codigo?.toUpperCase() ?? '',
+      );
       const tieneTerminal = Boolean(terminalStorage.getCredential());
 
       // Solo emitir token offline individual si el usuario autenticado es INSPECTOR y la PC tiene terminal vinculada
@@ -316,7 +318,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           persistUser(loggedUser);
           setSessionState('confirmed');
 
-          const esInspector = loggedUser.rol?.codigo?.toUpperCase() === 'INSPECTOR';
+          const esInspector = ['INSPECTOR', 'INSPECTOR_ADMIN'].includes(
+            loggedUser.rol?.codigo?.toUpperCase() ?? '',
+          );
           const tieneTerminal = Boolean(terminalStorage.getCredential());
 
           if (esInspector && tieneTerminal) {

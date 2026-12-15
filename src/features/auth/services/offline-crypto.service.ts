@@ -164,7 +164,7 @@ export class OfflineAuthClientService {
 
     if (
       !inspector.activo ||
-      inspector.rolCodigo.toUpperCase() !== 'INSPECTOR' ||
+      !['INSPECTOR', 'INSPECTOR_ADMIN'].includes(inspector.rolCodigo.toUpperCase()) ||
       !inspector.permisos.includes('defectos.capturar')
     ) {
       throw new OfflineAuthError(

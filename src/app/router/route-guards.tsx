@@ -25,7 +25,12 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
  */
 export function getDefaultRouteForUser(rolCodigo?: string): string {
   const rol = rolCodigo?.toUpperCase();
-  if (rol === 'SUPER_ADMIN' || rol === 'ADMIN' || rol === 'COORD') {
+  if (
+    rol === 'SUPER_ADMIN' ||
+    rol === 'ADMIN' ||
+    rol === 'COORD' ||
+    rol === 'INSPECTOR_ADMIN'
+  ) {
     return ROUTES.ROOT;
   }
   if (rol === 'INSPECTOR') {

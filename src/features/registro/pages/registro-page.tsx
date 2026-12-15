@@ -43,7 +43,7 @@ import type {
 } from '../types/registro.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
-const ROLES_CON_CAMBIO_DEPTO = ['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR'];
+const ROLES_CON_CAMBIO_DEPTO = ['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR', 'INSPECTOR_ADMIN'];
 
 export function RegistroPage() {
   const { user } = useAuthSession();

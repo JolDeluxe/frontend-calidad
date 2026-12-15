@@ -151,7 +151,7 @@ export function InspeccionesPage() {
   }, []);
 
   const rolCodigo = user?.rol?.codigo || '';
-  const esInspector = rolCodigo === 'INSPECTOR';
+  const esInspector = rolCodigo === 'INSPECTOR' || rolCodigo === 'INSPECTOR_ADMIN';
   const puedeCapturar = esInspector;
   // Eliminar/recuperar defectos y ver la papelera: SUPER_ADMIN, ADMIN o INSPECTOR en su estación/departamento
   const { can } = usePermissions();
@@ -382,10 +382,13 @@ export function InspeccionesPage() {
       }
 
       const perfilLocal = terminal ?? (await terminalStorage.getProfileFromIdb());
-      const terminalFiltroId =
-        terminalEstado === 'vinculada' && terminal
-          ? terminal.id
-          : terminalSeleccionada?.id;
+      const usarTerminalSeleccionada =
+        puedeCambiarDepto && !esInspector && Boolean(terminalSeleccionada);
+      const terminalFiltroId = usarTerminalSeleccionada
+        ? terminalSeleccionada!.id
+        : terminalEstado === 'vinculada' && terminal
+        ? terminal.id
+        : terminalSeleccionada?.id;
       const deptoFiltroId = deptoAuditor?.id ?? perfilLocal?.departamentoId;
       const cacheScopeId = terminalFiltroId ? `term_${terminalFiltroId}` : deptoFiltroId;
 
@@ -936,7 +939,9 @@ export function InspeccionesPage() {
           <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-border/80">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-                {terminalEstado === 'vinculada' && terminal
+                {puedeCambiarDepto && !esInspector && terminalSeleccionada
+                  ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
+                  : terminalEstado === 'vinculada' && terminal
                   ? terminal.lugarDeteccion || terminal.departamentoNombre
                   : terminalSeleccionada
                   ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
@@ -944,7 +949,9 @@ export function InspeccionesPage() {
               </h1>
               {(() => {
                 const deptosEstacion =
-                  terminalEstado === 'vinculada' && terminal?.departamentos
+                  puedeCambiarDepto && !esInspector && terminalSeleccionada
+                    ? terminalSeleccionada.departamentos
+                    : terminalEstado === 'vinculada' && terminal?.departamentos
                     ? terminal.departamentos
                     : terminalSeleccionada?.departamentos;
                 if (!deptosEstacion || deptosEstacion.length <= 1) return null;
@@ -1003,7 +1010,9 @@ export function InspeccionesPage() {
         errorConsulta={errorConsulta}
         mostrandoDatosLocales={mostrandoDatosLocales}
         mostrarColumnaLinea={
-          terminalEstado === 'vinculada' && terminal?.departamentos && terminal.departamentos.length > 0
+          puedeCambiarDepto && !esInspector && terminalSeleccionada
+            ? terminalSeleccionada.departamentos.some((d) => (d.numeroLineas ?? 1) > 1)
+            : terminalEstado === 'vinculada' && terminal?.departamentos && terminal.departamentos.length > 0
             ? terminal.departamentos.some((d) => (d.numeroLineas ?? 1) > 1)
             : terminalSeleccionada
             ? terminalSeleccionada.departamentos.some((d) => (d.numeroLineas ?? 1) > 1)

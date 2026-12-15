@@ -54,8 +54,13 @@ export function UsuarioDeleteModal({
           </div>
           <p className="text-xs text-text-secondary leading-relaxed">
             ¿Confirma que desea desactivar al usuario{' '}
-            <strong className="text-text-primary">
-              {usuario.nombre} ({usuario.usuario})
+            <strong className="text-text-primary inline-flex items-center gap-1">
+              {usuario.rol.codigo === 'INSPECTOR_ADMIN' && (
+                <Icon name="star" size="13px" fill={true} className="text-amber-500 shrink-0" />
+              )}
+              <span>
+                {usuario.nombre} ({usuario.usuario})
+              </span>
             </strong>?
           </p>
           <p className="text-xs text-text-muted">

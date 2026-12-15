@@ -98,7 +98,7 @@ export const routes: RouteObject[] = [
     path: ROUTES.KPIS_JUNTA,
     element: (
       <RequireAuth>
-        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR']}>
+        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR', 'INSPECTOR_ADMIN']}>
           {withSuspense(<JuntaPresentacionPage />)}
         </RequireRole>
       </RequireAuth>
@@ -110,7 +110,7 @@ export const routes: RouteObject[] = [
     path: ROUTES.PROYECCION,
     element: (
       <RequireAuth>
-        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD']}>
+        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'INSPECTOR_ADMIN']}>
           {withSuspense(<ProyeccionPage />)}
         </RequireRole>
       </RequireAuth>
@@ -127,7 +127,7 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.ROOT,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'INSPECTOR_ADMIN']}>
                 {withSuspense(<HomePage />)}
               </RequireRole>
             ),
@@ -161,7 +161,7 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.INSPECCIONES,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'INSPECTOR', 'COORD', 'VISUALIZADOR']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'INSPECTOR', 'INSPECTOR_ADMIN', 'COORD', 'VISUALIZADOR']}>
                 {withSuspense(<InspeccionesPage />)}
               </RequireRole>
             ),
@@ -174,7 +174,7 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.DATOS_G,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'INSPECTOR_ADMIN']}>
                 {withSuspense(<DatosGPage />)}
               </RequireRole>
             ),
@@ -183,16 +183,16 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.KPIS,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR', 'INSPECTOR_ADMIN']}>
                 {withSuspense(<KpisPage />)}
               </RequireRole>
             ),
           },
-          // Módulo de Registro Histórico de Defectos: SUPER_ADMIN, ADMIN, COORD y VISUALIZADOR
+          // Módulo de Registro Histórico de Defectos: SUPER_ADMIN, ADMIN, COORD, VISUALIZADOR e INSPECTOR_ADMIN
           {
             path: ROUTES.REGISTRO,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD', 'VISUALIZADOR', 'INSPECTOR_ADMIN']}>
                 {withSuspense(<RegistroPage />)}
               </RequireRole>
             ),
