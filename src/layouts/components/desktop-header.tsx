@@ -52,11 +52,11 @@ export function DesktopHeader() {
             <button
               type="button"
               onClick={() => window.open('/proyeccion', '_blank', 'noopener,noreferrer')}
-              title="Abrir Modo Proyección (Kiosco / TV) en pestaña dedicada"
-              className="p-1.5 sm:px-3 sm:py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 text-xs uppercase tracking-wider"
+              title="Abrir Modo Proyección (TV)"
+              aria-label="Abrir Modo Proyección (TV)"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-marca-primario/40 hover:bg-marca-primario/5 hover:text-marca-primario transition-colors cursor-pointer"
             >
-              <Icon name="tv" size="18px" className="text-slate-950" />
-              <span className="hidden md:inline">Proyectar</span>
+              <Icon name="tv" size="18px" />
             </button>
           )}
 
