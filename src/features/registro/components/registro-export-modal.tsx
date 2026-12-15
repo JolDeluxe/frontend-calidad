@@ -80,6 +80,7 @@ export function RegistroExportModal({
   const [exportando, setExportando] = useState(false);
   const [progreso, setProgreso] = useState<ProgresoExportacion | null>(null);
   const [confirmarPdfVolumenAlto, setConfirmarPdfVolumenAlto] = useState(false);
+  const [calculandoConteoRango, setCalculandoConteoRango] = useState(false);
   const [volumenDetectadoServidor, setVolumenDetectadoServidor] = useState<{
     totalDefectos: number;
     totalInspecciones: number;
@@ -200,6 +201,10 @@ export function RegistroExportModal({
     filtros.anioIso,
     filtros.semana,
     filtros.dia,
+    filtros.fechaDesde,
+    filtros.fechaHasta,
+    filtros.busqueda,
+    filtros.soloEliminados,
     filtros.departamentoId,
     filtros.departamentosIds,
     filtros.lineaTexto,
@@ -290,11 +295,74 @@ export function RegistroExportModal({
       filtros.anioIso === filtrosActivos.anioIso &&
       filtros.semana === filtrosActivos.semana &&
       filtros.dia === filtrosActivos.dia &&
+      filtros.fechaDesde === filtrosActivos.fechaDesde &&
+      filtros.fechaHasta === filtrosActivos.fechaHasta &&
+      (filtros.busqueda || '') === (filtrosActivos.busqueda || '') &&
+      Boolean(filtros.soloEliminados) === Boolean(filtrosActivos.soloEliminados) &&
       sonMismosDeptos &&
       filtros.lineaTexto === filtrosActivos.lineaTexto &&
       filtros.inspectorId === filtrosActivos.inspectorId
     );
   }, [filtros, filtrosActivos]);
+
+  // Para modalidad 'rango', periodos.dias solo incluye el mes seleccionado; consultar el total exacto en servidor
+  useEffect(() => {
+    if (!isOpen || filtros.periodo !== 'rango' || !estadoConsulta.puedeConsultar || coincideConVistaActual) {
+      setCalculandoConteoRango(false);
+      return;
+    }
+
+    let cancelado = false;
+    setCalculandoConteoRango(true);
+    const timer = setTimeout(() => {
+      inspeccionesApi
+        .getFilasInspeccion({
+          periodo: 'rango',
+          fechaDesde: filtros.fechaDesde,
+          fechaHasta: filtros.fechaHasta,
+          departamentoId: filtros.departamentoId,
+          departamentosIds: filtros.departamentosIds,
+          lineaTexto: filtros.lineaTexto,
+          inspectorId: filtros.inspectorId,
+          busqueda: filtros.busqueda,
+          soloEliminados: filtros.soloEliminados,
+          page: 1,
+          limit: 1,
+        })
+        .then((res) => {
+          if (cancelado) return;
+          const total = Number(res.pagination?.total ?? 0);
+          setVolumenDetectadoServidor({
+            totalDefectos: total,
+            totalInspecciones: total,
+          });
+        })
+        .catch(() => {
+          // Mantener estimación local si falla red transitoriamente
+        })
+        .finally(() => {
+          if (!cancelado) setCalculandoConteoRango(false);
+        });
+    }, 150);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isOpen,
+    estadoConsulta.puedeConsultar,
+    coincideConVistaActual,
+    filtros.periodo,
+    filtros.fechaDesde,
+    filtros.fechaHasta,
+    filtros.departamentoId,
+    filtros.departamentosIds,
+    filtros.lineaTexto,
+    filtros.inspectorId,
+    filtros.busqueda,
+    filtros.soloEliminados,
+  ]);
 
   const conteoEstimado = useMemo(() => {
     if (volumenDetectadoServidor) return volumenDetectadoServidor;
@@ -969,7 +1037,7 @@ export function RegistroExportModal({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {cargandoPeriodos ? (
+            {cargandoPeriodos || calculandoConteoRango ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-200 text-slate-600 animate-pulse">
                 <Spinner size="xs" />
                 <span>Calculando registros...</span>
