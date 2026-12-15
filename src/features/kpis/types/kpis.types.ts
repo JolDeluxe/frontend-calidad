@@ -122,6 +122,15 @@ export interface SincronizacionArchivosEstadoResponse {
   completados: number;
   total: number;
   porcentaje: number;
+  resumen: {
+    totalInsertados: number;
+    totalActualizados: number;
+    cambiosArchivos: Array<{
+      archivo: string;
+      insertados: number;
+      actualizados: number;
+    }>;
+  };
   detalle: {
     legacyCompletados: number;
     legacyTotal: number;

@@ -14,7 +14,10 @@ import type {
 import { ApiError } from '@/lib/api/http-client';
 import { cn } from '@/lib/utils/cn';
 import { kpisApi } from '../api/kpis-api';
-import type { KpisReporteResponse } from '../types/kpis.types';
+import type {
+  KpisReporteResponse,
+  SincronizacionArchivosEstadoResponse,
+} from '../types/kpis.types';
 import { exportarJuntaAPowerPoint } from '../utils/exportar-junta-pptx';
 import {
   construirDiapositivasJunta,
@@ -76,6 +79,21 @@ function formatearPct(valor: number | null): string {
   return `${valor.toFixed(2)}%`;
 }
 
+const NOMBRES_FUENTE_SYNC: Record<string, string> = {
+  'Defectos_corte.txt': 'Corte',
+  'Defectos_Preliminares.txt': 'Preliminares',
+  'Defectos_Bordado.txt': 'Bordado y Láser',
+  'Defectos_Pespunte.txt': 'Pespunte',
+  'Defectos_Montado.txt': 'Montado',
+  'Defectos_Avios.txt': 'Avíos',
+  'Defectos_Acabado.txt': 'Acabado',
+  'Df_Ado.txt': 'Adorno',
+};
+
+function formatearNombreFuenteSync(archivo: string): string {
+  return NOMBRES_FUENTE_SYNC[archivo] ?? archivo;
+}
+
 export function GenerarJuntaModal({
   isOpen,
   onClose,
@@ -91,6 +109,8 @@ export function GenerarJuntaModal({
   const [progresoSync, setProgresoSync] = useState(0);
   const [etapaSync, setEtapaSync] = useState('CARGANDO ARCHIVOS');
   const [ocultarBarraSync, setOcultarBarraSync] = useState(false);
+  const [resumenSync, setResumenSync] =
+    useState<SincronizacionArchivosEstadoResponse['resumen'] | null>(null);
   const [errorSync, setErrorSync] = useState<string | null>(null);
   const syncPollCancelRef = useRef(false);
 
@@ -245,6 +265,7 @@ export function GenerarJuntaModal({
     setSyncFinalizada(false);
     setOcultarBarraSync(false);
     setErrorSync(null);
+    setResumenSync(null);
     setProgresoSync(5);
     setEtapaSync('CARGANDO ARCHIVOS');
 
@@ -260,6 +281,7 @@ export function GenerarJuntaModal({
         if (estado.finalizado) {
           setProgresoSync(100);
           setEtapaSync('ARCHIVOS CARGADOS');
+          setResumenSync(estado.resumen);
           setSyncFinalizada(true);
           setSincronizando(false);
           setJuntaDirty(true);
@@ -291,6 +313,7 @@ export function GenerarJuntaModal({
       setProgresoSync(0);
       setEtapaSync('CARGANDO ARCHIVOS');
       setOcultarBarraSync(false);
+      setResumenSync(null);
       setErrorSync(null);
       setSemanasVentana(undefined);
       setProdModificada(false);
@@ -709,6 +732,52 @@ export function GenerarJuntaModal({
                 </div>
               )}
             </div>
+
+            {syncFinalizada && !sincronizando && resumenSync && !errorSync && (
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-2">
+                {resumenSync.totalInsertados === 0 && resumenSync.totalActualizados === 0 ? (
+                  <div className="flex items-center gap-2 text-emerald-700 font-semibold">
+                    <Icon name="check_circle" size="18px" />
+                    <span>Base de datos actualizada (sin registros nuevos).</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800">
+                        Registros cargados en esta sincronización
+                      </span>
+                      <span className="font-codigo text-[11px] font-bold text-emerald-700">
+                        {resumenSync.totalInsertados > 0 &&
+                          `+${resumenSync.totalInsertados.toLocaleString('es-MX')} nuevos`}
+                        {resumenSync.totalInsertados > 0 &&
+                          resumenSync.totalActualizados > 0 &&
+                          ' · '}
+                        {resumenSync.totalActualizados > 0 &&
+                          `${resumenSync.totalActualizados.toLocaleString('es-MX')} actualizados`}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100 border-t border-slate-100 pt-1">
+                      {resumenSync.cambiosArchivos.map((item) => (
+                        <div
+                          key={item.archivo}
+                          className="flex items-center justify-between py-1 text-[11px]"
+                        >
+                          <span className="font-semibold text-slate-700">
+                            {formatearNombreFuenteSync(item.archivo)}
+                          </span>
+                          <span className="font-codigo text-slate-600 tabular-nums">
+                            {item.insertados > 0 && `+${item.insertados.toLocaleString('es-MX')} nuevos`}
+                            {item.insertados > 0 && item.actualizados > 0 && ' · '}
+                            {item.actualizados > 0 &&
+                              `${item.actualizados.toLocaleString('es-MX')} actualizados`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {syncFinalizada && !sincronizando && (
               <div className="flex justify-end">
