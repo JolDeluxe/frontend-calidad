@@ -17,6 +17,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { KpiFichaDepartamento } from '../types/kpis.types';
+import { BotonExportarGrafica, KpiExportarGraficaModal } from './kpi-exportar-grafica-modal';
 
 const COLORES_AREA = [
   '#1e4f9c', // azul institucional
@@ -57,6 +58,8 @@ export function KpiFichaDepartamentoCard({
 }: KpiFichaDepartamentoCardProps) {
   const gradId = `tend-${useId().replace(/:/g, '')}`;
   const [expandido, setExpandido] = useState<'tendencia' | 'top10' | 'donde' | 'semana' | 'areas' | null>(null);
+  const [exportarGrafica, setExportarGrafica] = useState<'tendencia' | 'top10' | 'donde' | 'semana' | 'areas' | null>(null);
+  const mostrarAccionesGrafica = !modoImpresion && !modoPptx;
   const [verTodosSemana, setVerTodosSemana] = useState(false);
   const [verTodosAreas, setVerTodosAreas] = useState(false);
   const [verTodosTop10, setVerTodosTop10] = useState(false);
@@ -117,20 +120,24 @@ export function KpiFichaDepartamentoCard({
       ? Math.max(0, Math.min(1, (maxTendencia - meta) / maxTendencia))
       : null;
   const strokeId = `${gradId}-trazo`;
-  const strokeTendencia =
-    meta === null
-      ? COLOR_NEUTRO
-      : minTendencia > meta
-        ? COLOR_FUERA
-        : maxTendencia <= meta
-          ? COLOR_DENTRO
-          : `url(#${strokeId})`;
 
-  const renderTendencia = (g: boolean) => (
-    <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={dataTendencia} margin={{ top: 26, right: 24, left: -8, bottom: 4 }}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+  const renderTendencia = (g: boolean, idSuffix = '') => {
+    const localGradId = `${gradId}${idSuffix}`;
+    const localStrokeId = `${strokeId}${idSuffix}`;
+    const localStrokeTendencia =
+      meta === null
+        ? COLOR_NEUTRO
+        : minTendencia > meta
+          ? COLOR_FUERA
+          : maxTendencia <= meta
+            ? COLOR_DENTRO
+            : `url(#${localStrokeId})`;
+
+    return (
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={dataTendencia} margin={{ top: 26, right: 24, left: -8, bottom: 4 }}>
+          <defs>
+            <linearGradient id={localGradId} x1="0" y1="0" x2="0" y2="1">
             {meta === null ? (
               <>
                 <stop offset="0%" stopColor={COLOR_NEUTRO} stopOpacity={0.28} />
@@ -151,7 +158,7 @@ export function KpiFichaDepartamentoCard({
             )}
           </linearGradient>
           {offMeta !== null && (
-            <linearGradient id={strokeId} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={localStrokeId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={COLOR_FUERA} />
               <stop offset={`${(offMeta * 100).toFixed(2)}%`} stopColor={COLOR_FUERA} />
               <stop offset={`${(offMeta * 100).toFixed(2)}%`} stopColor={COLOR_DENTRO} />
@@ -194,9 +201,9 @@ export function KpiFichaDepartamentoCard({
         <Area
           type="linear"
           dataKey="porcentaje"
-          stroke={strokeTendencia}
+          stroke={localStrokeTendencia}
           strokeWidth={3}
-          fill={`url(#${gradId})`}
+          fill={`url(#${localGradId})`}
           isAnimationActive={false}
           dot={(props: { cx?: number; cy?: number; payload?: { porcentaje: number }; index?: number }) => {
             const { cx, cy, payload, index } = props;
@@ -226,7 +233,8 @@ export function KpiFichaDepartamentoCard({
         </Area>
       </AreaChart>
     </ResponsiveContainer>
-  );
+    );
+  };
 
   const renderTop10 = (g: boolean) => {
     const puedeDesplegar = !g && !modoImpresion && dataTop10Anual.length > 6;
@@ -368,7 +376,7 @@ export function KpiFichaDepartamentoCard({
             <BarChart
               data={chartData}
               layout="vertical"
-              margin={{ top: 4, right: g ? 96 : 82, left: 4, bottom: 4 }}
+              margin={{ top: 4, right: g ? 112 : 88, left: 4, bottom: 4 }}
               barCategoryGap={8}
             >
               <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
@@ -704,8 +712,11 @@ export function KpiFichaDepartamentoCard({
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 ¿Dónde se detectaron?
               </h3>
-              {ficha.desgloseCaptura.length > 0 && (
-                <BotonExpandir onClick={() => setExpandido('donde')} />
+              {ficha.desgloseCaptura.length > 0 && mostrarAccionesGrafica && (
+                <div className="flex items-center gap-1.5">
+                  <BotonExportarGrafica onClick={() => setExportarGrafica('donde')} />
+                  <BotonExpandir onClick={() => setExpandido('donde')} />
+                </div>
               )}
             </div>
             {ficha.desgloseCaptura.length === 0 ? (
@@ -765,8 +776,11 @@ export function KpiFichaDepartamentoCard({
                 total={dataBarrasTotales.length}
                 onToggle={() => setVerTodosSemana((v) => !v)}
               />
-              {dataBarrasTotales.length > 0 && (
-                <BotonExpandir onClick={() => setExpandido('semana')} />
+              {dataBarrasTotales.length > 0 && mostrarAccionesGrafica && (
+                <>
+                  <BotonExportarGrafica onClick={() => setExportarGrafica('semana')} />
+                  <BotonExpandir onClick={() => setExpandido('semana')} />
+                </>
               )}
             </div>
           </div>
@@ -790,8 +804,11 @@ export function KpiFichaDepartamentoCard({
                 total={dataBarrasApiladas.length}
                 onToggle={() => setVerTodosAreas((v) => !v)}
               />
-              {dataBarrasApiladas.length > 0 && (
-                <BotonExpandir onClick={() => setExpandido('areas')} />
+              {dataBarrasApiladas.length > 0 && mostrarAccionesGrafica && (
+                <>
+                  <BotonExportarGrafica onClick={() => setExportarGrafica('areas')} />
+                  <BotonExpandir onClick={() => setExpandido('areas')} />
+                </>
               )}
             </div>
           </div>
@@ -814,7 +831,12 @@ export function KpiFichaDepartamentoCard({
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Tendencia Semanal de Calidad ({ficha.nombre})
             </h3>
-            <BotonExpandir onClick={() => setExpandido('tendencia')} />
+            {mostrarAccionesGrafica && (
+              <div className="flex items-center gap-1.5">
+                <BotonExportarGrafica onClick={() => setExportarGrafica('tendencia')} />
+                <BotonExpandir onClick={() => setExpandido('tendencia')} />
+              </div>
+            )}
           </div>
           <div className="flex-1 min-h-56 w-full" data-pptx-chart="tendencia">{renderTendencia(false)}</div>
         </div>
@@ -830,8 +852,11 @@ export function KpiFichaDepartamentoCard({
                 total={dataTop10Anual.length}
                 onToggle={() => setVerTodosTop10((v) => !v)}
               />
-              {dataTop10Anual.length > 0 && (
-                <BotonExpandir onClick={() => setExpandido('top10')} />
+              {dataTop10Anual.length > 0 && mostrarAccionesGrafica && (
+                <>
+                  <BotonExportarGrafica onClick={() => setExportarGrafica('top10')} />
+                  <BotonExpandir onClick={() => setExpandido('top10')} />
+                </>
               )}
             </div>
           </div>
@@ -855,7 +880,7 @@ export function KpiFichaDepartamentoCard({
           </h2>
         </ModalHeader>
         <ModalBody>
-          <div className="h-[60vh] w-full">{renderTendencia(true)}</div>
+          <div className="h-[60vh] w-full">{renderTendencia(true, '-modal')}</div>
         </ModalBody>
       </Modal>
 
@@ -892,6 +917,43 @@ export function KpiFichaDepartamentoCard({
         </ModalHeader>
         <ModalBody>{renderListaAreas(true)}</ModalBody>
       </Modal>
+
+      {mostrarAccionesGrafica && exportarGrafica && (
+        <KpiExportarGraficaModal
+          isOpen={true}
+          onClose={() => setExportarGrafica(null)}
+          encabezadoIzquierda={ficha.nombre}
+          tituloGrafica={
+            exportarGrafica === 'tendencia'
+              ? `TENDENCIA SEMANAL DE CALIDAD (${ficha.nombre})`
+              : exportarGrafica === 'top10'
+                ? `TOP 10 DEFECTOS ACUMULADOS (${ficha.kpis.anio})`
+                : exportarGrafica === 'donde'
+                  ? '¿DÓNDE SE DETECTARON?'
+                  : exportarGrafica === 'semana'
+                    ? 'DEFECTOS DE LA SEMANA'
+                    : 'POR ÁREA DE CAPTURA'
+          }
+          semanaIso={ficha.kpis.semana}
+          anioIso={ficha.kpis.anio}
+        >
+          {(esImpresion) =>
+            exportarGrafica === 'tendencia' ? (
+              <div className={esImpresion ? 'h-[172mm] w-full' : 'h-[445px] w-full'}>
+                {renderTendencia(true, esImpresion ? '-print' : '-export')}
+              </div>
+            ) : exportarGrafica === 'top10' ? (
+              <div className="flex-1 min-h-0 w-full overflow-hidden">{renderTop10(true)}</div>
+            ) : exportarGrafica === 'donde' ? (
+              <div className="flex-1 min-h-0 w-full overflow-hidden">{renderDonde(true)}</div>
+            ) : exportarGrafica === 'semana' ? (
+              <div className="flex-1 min-h-0 w-full overflow-hidden">{renderListaSemana(true)}</div>
+            ) : (
+              <div className="flex-1 min-h-0 w-full overflow-hidden">{renderListaAreas(true)}</div>
+            )
+          }
+        </KpiExportarGraficaModal>
+      )}
     </>
   );
 

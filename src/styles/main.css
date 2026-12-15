@@ -507,9 +507,9 @@
   }
 }
 
-/* ─── Impresión / Exportar PDF en horizontal ─── */
+/* ─── Impresión / Exportar PDF en tamaño Carta horizontal ─── */
 @page {
-  size: landscape;
+  size: letter landscape;
   margin: 6mm;
 }
 

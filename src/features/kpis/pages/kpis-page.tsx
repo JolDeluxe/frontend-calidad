@@ -7,6 +7,7 @@ import { kpisApi } from '../api/kpis-api';
 import { GenerarJuntaModal } from '../components/generar-junta-modal';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
 import { GraficoControlBandas, KpiGraficosControl } from '../components/kpi-graficos-control';
+import { KpiTopCorteAdornoCard } from '../components/kpi-top-corte-adorno';
 import { JuntaPresentacionPage } from './junta-presentacion-page';
 import type { KpiFichaDepartamento, KpisReporteResponse } from '../types/kpis.types';
 
@@ -533,9 +534,17 @@ export function KpisPage() {
                       </div>
                     </div>
 
+                    <KpiTopCorteAdornoCard
+                      datos={data.top10CorteAdorno ?? []}
+                      semanaIso={data.semana.semanaIso}
+                      anioIso={data.semana.anioIso}
+                    />
+
                     <KpiGraficosControl
                       tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
                       tendenciaCsc={data.tendenciaCsc}
+                      semanaIso={data.semana.semanaIso}
+                      anioIso={data.semana.anioIso}
                     />
                   </div>
                 );

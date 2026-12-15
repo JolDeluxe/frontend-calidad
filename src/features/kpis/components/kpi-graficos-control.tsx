@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -10,13 +10,20 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Icon } from '@/components/ui/icon';
+import { Modal, ModalBody, ModalHeader } from '@/components/ui/modal';
 import type { KpiTendenciaPunto } from '../types/kpis.types';
+import { BotonExportarGrafica, KpiExportarGraficaModal } from './kpi-exportar-grafica-modal';
 
 interface GraficoControlBandasProps {
   titulo: string;
   datos: KpiTendenciaPunto[];
   chartKey: 'planta' | 'csc';
   alturaClass?: string;
+  semanaIso?: number;
+  anioIso?: number;
+  modoImpresion?: boolean;
+  ocultarTitulo?: boolean;
 }
 
 const COLOR_VERDE = '#16a34a';
@@ -40,9 +47,15 @@ export function GraficoControlBandas({
   datos,
   chartKey,
   alturaClass = 'h-64',
+  semanaIso,
+  anioIso,
+  modoImpresion = false,
+  ocultarTitulo = false,
 }: GraficoControlBandasProps) {
   const gradId = useId().replace(/:/g, '');
   const strokeId = `${gradId}-trazo`;
+  const [exportarPdfOpen, setExportarPdfOpen] = useState(false);
+  const [expandido, setExpandido] = useState(false);
 
   const chartData = datos.map((p) => ({
     semana: `SEM ${p.semanaIso}`,
@@ -73,11 +86,17 @@ export function GraficoControlBandas({
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs print:border-slate-300">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-        <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-500">
-          {titulo}
-        </h3>
-        <div className="flex items-center gap-3 text-[11px] font-semibold">
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center ${
+          ocultarTitulo ? 'justify-end' : 'justify-between'
+        } gap-2 mb-3`}
+      >
+        {!ocultarTitulo && (
+          <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-500">
+            {titulo}
+          </h3>
+        )}
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
           <span className="inline-flex items-center gap-1.5 text-green-700">
             <span className="h-2.5 w-4 rounded-full bg-green-600" /> Excelente (1%)
           </span>
@@ -87,6 +106,20 @@ export function GraficoControlBandas({
           <span className="inline-flex items-center gap-1.5 text-red-700">
             <span className="h-2.5 w-4 rounded-full bg-red-600" /> Baja (5%)
           </span>
+          {!modoImpresion && (
+            <div className="flex items-center gap-1 print:hidden">
+              <BotonExportarGrafica onClick={() => setExportarPdfOpen(true)} />
+              <button
+                type="button"
+                onClick={() => setExpandido(true)}
+                aria-label="Expandir gráfica"
+                title="Expandir"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 transition-colors cursor-pointer"
+              >
+                <Icon name="open_in_full" size="15px" weight={500} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -217,6 +250,42 @@ export function GraficoControlBandas({
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      {!modoImpresion && (
+        <>
+          <Modal isOpen={expandido} onClose={() => setExpandido(false)} size="5xl">
+            <ModalHeader title={titulo} onClose={() => setExpandido(false)} />
+            <ModalBody>
+              <GraficoControlBandas
+                titulo={titulo}
+                datos={datos}
+                chartKey={chartKey}
+                alturaClass="h-[420px]"
+                modoImpresion={true}
+              />
+            </ModalBody>
+          </Modal>
+
+          <KpiExportarGraficaModal
+            isOpen={exportarPdfOpen}
+            onClose={() => setExportarPdfOpen(false)}
+            encabezadoIzquierda="CALIDAD"
+            tituloGrafica={titulo}
+            semanaIso={semanaIso ?? datos[datos.length - 1]?.semanaIso ?? 0}
+            anioIso={anioIso ?? datos[datos.length - 1]?.anioIso ?? new Date().getFullYear()}
+          >
+            {(esImpresion) => (
+              <GraficoControlBandas
+                titulo={titulo}
+                datos={datos}
+                chartKey={chartKey}
+                alturaClass={esImpresion ? 'h-[172mm]' : 'h-[445px]'}
+                modoImpresion={true}
+                ocultarTitulo={true}
+              />
+            )}
+          </KpiExportarGraficaModal>
+        </>
+      )}
     </div>
   );
 }
@@ -224,11 +293,17 @@ export function GraficoControlBandas({
 interface KpiGraficosControlProps {
   tendenciaGeneralPlanta: KpiTendenciaPunto[];
   tendenciaCsc: KpiTendenciaPunto[];
+  semanaIso?: number;
+  anioIso?: number;
+  modoImpresion?: boolean;
 }
 
 export function KpiGraficosControl({
   tendenciaGeneralPlanta,
   tendenciaCsc,
+  semanaIso,
+  anioIso,
+  modoImpresion = false,
 }: KpiGraficosControlProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 print:break-after-page">
@@ -236,11 +311,17 @@ export function KpiGraficosControl({
         titulo="Gráfico de Control % Semanal (Planta)"
         datos={tendenciaGeneralPlanta}
         chartKey="planta"
+        semanaIso={semanaIso}
+        anioIso={anioIso}
+        modoImpresion={modoImpresion}
       />
       <GraficoControlBandas
         titulo="Gráfico de Control % de Calidad CSC (Adorno)"
         datos={tendenciaCsc}
         chartKey="csc"
+        semanaIso={semanaIso}
+        anioIso={anioIso}
+        modoImpresion={modoImpresion}
       />
     </div>
   );

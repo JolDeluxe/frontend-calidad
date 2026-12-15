@@ -55,6 +55,17 @@ export interface KpiFichaDepartamento {
   top10Anual: KpiTopDefectoItem[];
 }
 
+export interface KpiTopCorteAdornoItem {
+  defectoId: number;
+  clave: number;
+  nombre: string;
+  departamentoId: number;
+  departamentoCodigo: string;
+  departamentoNombre: string;
+  pares: number;
+  porcentaje: number;
+}
+
 export interface KpisReporteResponse {
   semana: {
     anioIso: number;
@@ -81,5 +92,6 @@ export interface KpisReporteResponse {
   };
   tendenciaGeneralPlanta: KpiTendenciaPunto[];
   tendenciaCsc: KpiTendenciaPunto[];
+  top10CorteAdorno?: KpiTopCorteAdornoItem[];
   fichas: KpiFichaDepartamento[];
 }
