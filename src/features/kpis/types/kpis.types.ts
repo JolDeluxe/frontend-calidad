@@ -95,3 +95,37 @@ export interface KpisReporteResponse {
   top10CorteAdorno?: KpiTopCorteAdornoItem[];
   fichas: KpiFichaDepartamento[];
 }
+
+export interface CalidadCscSemanalResponse {
+  anioIso: number;
+  semanaIso: number;
+  yearWeek: number;
+  totalRechazos: number | null;
+  paresSinIncidencia: number | null;
+  totalProducidos: number | null;
+  porcentajeCalidad: number | null;
+  fechaActualizacion: string | null;
+}
+
+export type EstadoFuenteSync = 'PENDIENTE' | 'EN_PROCESO' | 'EXITOSO' | 'FALLIDO';
+
+export interface SincronizacionArchivosInicioResponse {
+  desde: string;
+  totalFuentes: number;
+  archivosLegacy: string[];
+  legacyAccepted: boolean;
+}
+
+export interface SincronizacionArchivosEstadoResponse {
+  enCurso: boolean;
+  finalizado: boolean;
+  completados: number;
+  total: number;
+  porcentaje: number;
+  detalle: {
+    legacyCompletados: number;
+    legacyTotal: number;
+    adorno: EstadoFuenteSync;
+  };
+  errores: string[];
+}

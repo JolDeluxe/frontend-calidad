@@ -1,5 +1,10 @@
 import { httpClient } from '@/lib/api/http-client';
-import type { KpisReporteResponse } from '../types/kpis.types';
+import type {
+  CalidadCscSemanalResponse,
+  KpisReporteResponse,
+  SincronizacionArchivosEstadoResponse,
+  SincronizacionArchivosInicioResponse,
+} from '../types/kpis.types';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -24,6 +29,51 @@ export const kpisApi = {
     const qs = q.toString();
     const res = await httpClient.get<ApiResponse<KpisReporteResponse>>(
       `/kpis/semana${qs ? `?${qs}` : ''}`,
+    );
+    return res.data!;
+  },
+
+  getCalidadCsc: async (params?: {
+    anioIso?: number;
+    semanaIso?: number;
+  }): Promise<CalidadCscSemanalResponse> => {
+    const q = new URLSearchParams();
+    if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
+    if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    const qs = q.toString();
+    const res = await httpClient.get<ApiResponse<CalidadCscSemanalResponse>>(
+      `/kpis/calidad-csc${qs ? `?${qs}` : ''}`,
+    );
+    return res.data!;
+  },
+
+  guardarCalidadCsc: async (body: {
+    anioIso: number;
+    semanaIso: number;
+    totalRechazos: number;
+    paresSinIncidencia: number;
+  }): Promise<CalidadCscSemanalResponse> => {
+    const res = await httpClient.put<ApiResponse<CalidadCscSemanalResponse>>(
+      '/kpis/calidad-csc',
+      body,
+    );
+    return res.data!;
+  },
+
+  iniciarSincronizacionArchivos: async (): Promise<SincronizacionArchivosInicioResponse> => {
+    const res = await httpClient.post<ApiResponse<SincronizacionArchivosInicioResponse>>(
+      '/kpis/sincronizar-archivos',
+      {},
+    );
+    return res.data!;
+  },
+
+  getEstadoSincronizacionArchivos: async (
+    desde: string,
+  ): Promise<SincronizacionArchivosEstadoResponse> => {
+    const q = new URLSearchParams({ desde });
+    const res = await httpClient.get<ApiResponse<SincronizacionArchivosEstadoResponse>>(
+      `/kpis/sincronizar-archivos/estado?${q.toString()}`,
     );
     return res.data!;
   },

@@ -438,7 +438,7 @@ export function KpisPage() {
                         </span>
                       </div>
                       <GraficoControlBandas
-                        titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+                        titulo="Gráfico de Control % de Calidad CSC"
                         datos={data.tendenciaCsc}
                         chartKey="csc"
                         alturaClass="h-[146mm]"
@@ -682,7 +682,7 @@ export function KpisPage() {
                             </span>
                           </div>
                           <GraficoControlBandas
-                            titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+                            titulo="Gráfico de Control % de Calidad CSC"
                             datos={data.tendenciaCsc}
                             chartKey="csc"
                             alturaClass="h-[460px]"

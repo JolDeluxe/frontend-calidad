@@ -316,7 +316,7 @@ export function KpiGraficosControl({
         modoImpresion={modoImpresion}
       />
       <GraficoControlBandas
-        titulo="Gráfico de Control % de Calidad CSC (Adorno)"
+        titulo="Gráfico de Control % de Calidad CSC"
         datos={tendenciaCsc}
         chartKey="csc"
         semanaIso={semanaIso}

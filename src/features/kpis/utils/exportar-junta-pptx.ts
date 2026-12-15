@@ -14,6 +14,7 @@ export interface ExportarJuntaPptxOptions {
   semanasAcumulado: number[];
   portadaUrl: string;
   raizDom: HTMLElement;
+  onProgress?: (progresoPct: number, etapa: string) => void;
 }
 
 const FONT = 'Arial';
@@ -344,7 +345,9 @@ export async function exportarJuntaAPowerPoint({
   semanasAcumulado,
   portadaUrl,
   raizDom,
+  onProgress,
 }: ExportarJuntaPptxOptions): Promise<void> {
+  onProgress?.(5, 'Cargando logotipos y portada...');
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'Sistema de Calidad Cuadra';
@@ -355,6 +358,7 @@ export async function exportarJuntaAPowerPoint({
     cargarImagenDataUrl('/img/01_Cuadra.png'),
     cargarImagenDataUrl(portadaUrl),
   ]);
+  onProgress?.(12, 'Generando portada...');
 
   // ── Diapositiva 1: PORTADA ────────────────────────────────────────────────
   const slidePortada = pptx.addSlide();
@@ -437,11 +441,16 @@ export async function exportarJuntaAPowerPoint({
   });
 
   // ── Diapositivas 2..19: 2 por Departamento ────────────────────────────────
-  for (const ficha of data.fichas) {
+  const totalFichas = data.fichas.length;
+  for (let idx = 0; idx < totalFichas; idx++) {
+    const ficha = data.fichas[idx]!;
+    const pctBase = 15 + Math.round(((idx + 1) / Math.max(1, totalFichas)) * 65);
+    onProgress?.(pctBase, `Capturando ${ficha.nombre} (${idx + 1}/${totalFichas})...`);
     await agregarDiapositivasDepartamento(pptx, ficha, raizDom, semanaTexto, logoDataUrl);
   }
 
   // ── Diapositiva 20: GRÁFICO DE CONTROL % DE CALIDAD CSC ───────────────────
+  onProgress?.(84, 'Capturando Gráfico de Control % de Calidad CSC...');
   const slideCsc = pptx.addSlide();
   slideCsc.background = { color: 'FFFFFF' };
   agregarEncabezadoSlide(
@@ -456,11 +465,12 @@ export async function exportarJuntaAPowerPoint({
   agregarSlideGraficoControlUnico(
     slideCsc,
     pptx,
-    'Gráfico de Control % de Calidad CSC (Adorno)',
+    'Gráfico de Control % de Calidad CSC',
     imgCsc,
   );
 
   // ── Diapositiva 21: RESUMEN DE DEFECTOS EN PLANTA ─────────────────────────
+  onProgress?.(89, 'Generando Resumen de Defectos en Planta...');
   const slideResumen = pptx.addSlide();
   slideResumen.background = { color: 'FFFFFF' };
   agregarEncabezadoSlide(
@@ -474,6 +484,7 @@ export async function exportarJuntaAPowerPoint({
   agregarTablaResumenPlanta(slideResumen, acumuladoData, semanasAcumulado);
 
   // ── Diapositiva 22: GRÁFICO DE CONTROL % SEMANAL ──────────────────────────
+  onProgress?.(94, 'Capturando Gráfico de Control % Semanal...');
   const slideSemanal = pptx.addSlide();
   slideSemanal.background = { color: 'FFFFFF' };
   agregarEncabezadoSlide(
@@ -492,9 +503,11 @@ export async function exportarJuntaAPowerPoint({
     imgPlanta,
   );
 
+  onProgress?.(98, 'Empaquetando archivo PowerPoint (.pptx)...');
   await pptx.writeFile({
     fileName: construirNombreArchivoJunta(data),
   });
+  onProgress?.(100, 'Presentación PowerPoint descargada.');
 }
 
 function agregarSlideGraficoControlUnico(
