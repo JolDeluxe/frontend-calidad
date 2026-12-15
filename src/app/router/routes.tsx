@@ -105,12 +105,12 @@ export const routes: RouteObject[] = [
     ),
     errorElement: <ErrorPage />,
   },
-  // Modo Proyección Kiosco / TV (Pestaña dedicada independiente sin Sidebar ni Header, solo SUPER_ADMIN)
+  // Modo Proyección Kiosco / TV (Pestaña dedicada independiente sin Sidebar ni Header)
   {
     path: ROUTES.PROYECCION,
     element: (
       <RequireAuth>
-        <RequireRole roles={['SUPER_ADMIN']}>
+        <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD']}>
           {withSuspense(<ProyeccionPage />)}
         </RequireRole>
       </RequireAuth>
@@ -132,11 +132,11 @@ export const routes: RouteObject[] = [
               </RequireRole>
             ),
           },
-          // Catálogos Administrativos
+          // Catálogos Administrativos (Exclusivo SUPER_ADMIN en frontend)
           {
             path: ROUTES.DEPARTAMENTOS,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR']}>
+              <RequireRole roles={['SUPER_ADMIN']}>
                 {withSuspense(<DepartamentosPage />)}
               </RequireRole>
             ),
@@ -144,7 +144,7 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.DEFECTOS,
             element: (
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR']}>
+              <RequireRole roles={['SUPER_ADMIN']}>
                 {withSuspense(<DefectosPage />)}
               </RequireRole>
             ),
@@ -174,7 +174,7 @@ export const routes: RouteObject[] = [
           {
             path: ROUTES.DATOS_G,
             element: (
-              <RequireRole roles={['SUPER_ADMIN']}>
+              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'COORD']}>
                 {withSuspense(<DatosGPage />)}
               </RequireRole>
             ),

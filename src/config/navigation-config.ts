@@ -41,7 +41,7 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     name: 'Datos G',
     icon: 'add_chart',
     route: '/datos-g',
-    allowedRoles: ['SUPER_ADMIN'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'COORD'],
   },
   {
     id: 'divider-catalogos',
@@ -49,21 +49,21 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     icon: '',
     route: '',
     isDivider: true,
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
   },
   {
     id: 'defectos',
     name: 'Defectos',
     icon: 'deployed_code_alert',
     route: '/defectos',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR'],
+    allowedRoles: ['SUPER_ADMIN'],
   },
   {
     id: 'departamentos',
     name: 'Departamentos',
     icon: 'domain',
     route: '/departamentos',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'VISUALIZADOR'],
+    allowedRoles: ['SUPER_ADMIN'],
   },
   {
     id: 'usuarios',

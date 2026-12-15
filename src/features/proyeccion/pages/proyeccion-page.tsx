@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router';
+import { ROUTES } from '@/app/router/route-paths';
 import { proyeccionApi } from '../api/proyeccion-api';
 import type { ProyeccionReporteSemanalResponse } from '../types/proyeccion.types';
 import { ProyeccionResumenGeneral } from '../components/proyeccion-resumen-general';
@@ -9,6 +11,7 @@ import { Icon } from '@/components/ui/icon';
 type ModoVista = 'RESUMEN' | 'DEPTO';
 
 export function ProyeccionPage() {
+  const navigate = useNavigate();
   const [reporte, setReporte] = useState<ProyeccionReporteSemanalResponse | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -238,6 +241,23 @@ export function ProyeccionPage() {
           title="Pantalla Completa (F)"
         >
           <Icon name={isFullscreen ? 'fullscreen_exit' : 'fullscreen'} size="18px" />
+        </button>
+
+        <span className="text-slate-300">|</span>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            }
+            navigate(ROUTES.ROOT);
+          }}
+          className="hover:text-marca-primario text-slate-500 cursor-pointer p-0.5"
+          title="Volver al inicio"
+          aria-label="Volver al inicio"
+        >
+          <Icon name="home" size="18px" />
         </button>
       </aside>
     </div>

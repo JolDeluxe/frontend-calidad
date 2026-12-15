@@ -10,7 +10,9 @@ export function DesktopHeader() {
   const title = getRouteTitle(location.pathname);
   const sidebarExpanded = useUIStore((s) => s.sidebarExpanded);
   const { user, isOfflineMode } = useAuthSession();
-  const esSuperAdmin = user?.rol?.codigo?.toUpperCase() === 'SUPER_ADMIN';
+  const puedeProyectar = ['SUPER_ADMIN', 'ADMIN', 'COORD'].includes(
+    user?.rol?.codigo?.toUpperCase() ?? '',
+  );
 
   return (
     <header className="sticky top-0 z-[70] border-b border-slate-200 bg-white shadow-sm shrink-0 print:hidden">
@@ -48,7 +50,7 @@ export function DesktopHeader() {
         </div>
 
         <div className="flex items-center justify-end gap-2 sm:gap-3">
-          {esSuperAdmin && (
+          {puedeProyectar && (
             <button
               type="button"
               onClick={() => window.open('/proyeccion', '_blank', 'noopener,noreferrer')}
