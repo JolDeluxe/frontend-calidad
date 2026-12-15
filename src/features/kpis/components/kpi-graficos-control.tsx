@@ -24,6 +24,7 @@ interface GraficoControlBandasProps {
   anioIso?: number;
   modoImpresion?: boolean;
   ocultarTitulo?: boolean;
+  className?: string;
 }
 
 const COLOR_VERDE = '#16a34a';
@@ -51,6 +52,7 @@ export function GraficoControlBandas({
   anioIso,
   modoImpresion = false,
   ocultarTitulo = false,
+  className = '',
 }: GraficoControlBandasProps) {
   const gradId = useId().replace(/:/g, '');
   const strokeId = `${gradId}-trazo`;
@@ -85,9 +87,9 @@ export function GraficoControlBandas({
   const strokeTendencia = spanStroke > 0 ? `url(#${strokeId})` : colorUnico;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs print:border-slate-300">
+    <div className={`rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs print:border-slate-300 ${className}`.trim()}>
       <div
-        className={`flex flex-col sm:flex-row sm:items-center ${
+        className={`flex flex-col sm:flex-row sm:items-center shrink-0 ${
           ocultarTitulo ? 'justify-end' : 'justify-between'
         } gap-2 mb-3`}
       >

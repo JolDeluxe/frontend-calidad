@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { proyeccionApi } from '../api/proyeccion-api';
-import type {
-  ResumenGeneralProyeccionResponse,
-  ReporteSemanalProyeccionResponse,
-} from '../types/proyeccion.types';
+import type { ProyeccionReporteSemanalResponse } from '../types/proyeccion.types';
 import { ProyeccionResumenGeneral } from '../components/proyeccion-resumen-general';
 import { ProyeccionDeptoDetalle } from '../components/proyeccion-depto-detalle';
 import { Spinner } from '@/components/ui/spinner';
@@ -12,8 +9,7 @@ import { Icon } from '@/components/ui/icon';
 type ModoVista = 'RESUMEN' | 'DEPTO';
 
 export function ProyeccionPage() {
-  const [resumenGeneral, setResumenGeneral] = useState<ResumenGeneralProyeccionResponse | null>(null);
-  const [reporteSemanal, setReporteSemanal] = useState<ReporteSemanalProyeccionResponse | null>(null);
+  const [reporte, setReporte] = useState<ProyeccionReporteSemanalResponse | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,19 +19,21 @@ export function ProyeccionPage() {
   const [pausado, setPausado] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Cargar datos
+  // Cargar datos desde el mismo reporte semanal de KPIs (última semana concluida, mié-mar)
   const cargarDatos = useCallback(async () => {
     try {
-      const [resumen, semanal] = await Promise.all([
-        proyeccionApi.getResumenGeneral(),
-        proyeccionApi.getReporteSemanal(),
-      ]);
-      setResumenGeneral(resumen);
-      setReporteSemanal(semanal);
+      const data = await proyeccionApi.getReporteKpisSemana();
+      setReporte(data);
+      setDeptoIndex((prev) => {
+        if (data.fichas.length === 0) return 0;
+        return prev >= data.fichas.length ? 0 : prev;
+      });
       setError(null);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error cargando datos de proyección:', err);
-      setError(err?.message || 'Error al conectar con el servidor');
+      const mensaje =
+        err instanceof Error ? err.message : 'Error al conectar con el servidor';
+      setError(mensaje);
     } finally {
       setCargando(false);
     }
@@ -51,38 +49,34 @@ export function ProyeccionPage() {
 
   // Transición a la siguiente pantalla
   const avanzar = useCallback(() => {
-    if (!reporteSemanal || reporteSemanal.departamentos.length === 0) return;
+    if (!reporte || reporte.fichas.length === 0) return;
 
     if (modoVista === 'RESUMEN') {
       setModoVista('DEPTO');
       setDeptoIndex(0);
+    } else if (deptoIndex + 1 < reporte.fichas.length) {
+      setDeptoIndex((prev) => prev + 1);
     } else {
-      if (deptoIndex + 1 < reporteSemanal.departamentos.length) {
-        setDeptoIndex((prev) => prev + 1);
-      } else {
-        setModoVista('RESUMEN');
-        setDeptoIndex(0);
-      }
+      setModoVista('RESUMEN');
+      setDeptoIndex(0);
     }
-  }, [modoVista, deptoIndex, reporteSemanal]);
+  }, [modoVista, deptoIndex, reporte]);
 
   // Transición manual a la pantalla anterior
   const retroceder = useCallback(() => {
-    if (!reporteSemanal || reporteSemanal.departamentos.length === 0) return;
+    if (!reporte || reporte.fichas.length === 0) return;
 
     if (modoVista === 'RESUMEN') {
       setModoVista('DEPTO');
-      setDeptoIndex(reporteSemanal.departamentos.length - 1);
+      setDeptoIndex(reporte.fichas.length - 1);
+    } else if (deptoIndex > 0) {
+      setDeptoIndex((prev) => prev - 1);
     } else {
-      if (deptoIndex > 0) {
-        setDeptoIndex((prev) => prev - 1);
-      } else {
-        setModoVista('RESUMEN');
-      }
+      setModoVista('RESUMEN');
     }
-  }, [modoVista, deptoIndex, reporteSemanal]);
+  }, [modoVista, deptoIndex, reporte]);
 
-  // Temporizador dinámico: 15s para Resumen, 8s para Departamento
+  // Temporizador dinámico: 15s para General, 8s para cada ficha departamental
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -101,6 +95,20 @@ export function ProyeccionPage() {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, [modoVista, deptoIndex, pausado, cargando, error, avanzar]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch(() => {});
+    } else {
+      document
+        .exitFullscreen()
+        .then(() => setIsFullscreen(false))
+        .catch(() => {});
+    }
+  }, []);
 
   // Control por teclado (Flechas, Espacio y F)
   useEffect(() => {
@@ -121,15 +129,7 @@ export function ProyeccionPage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [avanzar, retroceder]);
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
-    }
-  };
+  }, [avanzar, retroceder, toggleFullscreen]);
 
   useEffect(() => {
     const handleFsChange = () => {
@@ -150,13 +150,16 @@ export function ProyeccionPage() {
     );
   }
 
-  if (error || !resumenGeneral || !reporteSemanal) {
+  if (error || !reporte) {
     return (
       <div className="h-screen w-screen bg-cuadra-arena flex flex-col items-center justify-center text-slate-800 gap-4 p-6 text-center">
         <Icon name="error" size="48px" className="text-rose-600" />
-        <h2 className="fuente-titulos text-2xl font-bold text-marca-primario">Error al iniciar el modo proyección</h2>
+        <h2 className="fuente-titulos text-2xl font-bold text-marca-primario">
+          Error al iniciar el modo proyección
+        </h2>
         <p className="text-sm font-codigo text-slate-600 max-w-md">{error}</p>
         <button
+          type="button"
           onClick={() => {
             setCargando(true);
             void cargarDatos();
@@ -169,35 +172,36 @@ export function ProyeccionPage() {
     );
   }
 
-  const deptosLista = reporteSemanal.departamentos;
-  const deptoActivo = deptosLista[deptoIndex];
+  const fichasLista = reporte.fichas;
+  const fichaActiva = fichasLista[deptoIndex];
 
   return (
     <div className="relative h-screen w-screen bg-cuadra-arena text-slate-800 overflow-hidden flex flex-col">
       {/* VISTA PRINCIPAL RENDERIZADA */}
-      <main className="flex-1 w-full h-full overflow-hidden">
+      <main className="flex-1 w-full h-full min-h-0 overflow-hidden">
         {modoVista === 'RESUMEN' ? (
-          <ProyeccionResumenGeneral data={resumenGeneral} />
+          <ProyeccionResumenGeneral data={reporte} />
         ) : (
-          deptoActivo && (
-            <ProyeccionDeptoDetalle
-              depto={deptoActivo}
-              indiceActual={deptoIndex}
-              totalDepartamentos={deptosLista.length}
-            />
-          )
+          fichaActiva && <ProyeccionDeptoDetalle ficha={fichaActiva} />
         )}
       </main>
 
       {/* CONTROLES DISCRETOS FLOTANTES (ESQUINA INFERIOR DERECHA) */}
-      <aside aria-label="Controles de proyección" className="absolute bottom-4 right-6 flex items-center gap-3 bg-white/95 border border-slate-300 px-4 py-2 rounded-md font-codigo shadow-md z-50 opacity-40 hover:opacity-100 transition-opacity">
+      <aside
+        aria-label="Controles de proyección"
+        className="absolute bottom-4 right-6 flex items-center gap-3 bg-white/95 border border-slate-300 px-4 py-2 rounded-md font-codigo shadow-md z-50 opacity-40 hover:opacity-100 transition-opacity"
+      >
         <button
           type="button"
           onClick={() => setPausado((p) => !p)}
           className="flex items-center gap-1.5 text-slate-700 hover:text-marca-primario cursor-pointer text-xs"
           title="Espacio para Pausar / Reanudar"
         >
-          <Icon name={pausado ? 'play_arrow' : 'pause'} size="16px" className={pausado ? 'text-amber-600' : 'text-slate-500'} />
+          <Icon
+            name={pausado ? 'play_arrow' : 'pause'}
+            size="16px"
+            className={pausado ? 'text-amber-600' : 'text-slate-500'}
+          />
           <span className="font-bold">{pausado ? 'Pausado' : 'Rotando'}</span>
         </button>
 
@@ -213,7 +217,7 @@ export function ProyeccionPage() {
         </button>
 
         <span className="text-xs text-slate-700 font-bold">
-          {modoVista === 'RESUMEN' ? 'General' : `${deptoIndex + 1}/${deptosLista.length}`}
+          {modoVista === 'RESUMEN' ? 'General' : `${deptoIndex + 1}/${fichasLista.length}`}
         </span>
 
         <button

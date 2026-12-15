@@ -105,12 +105,14 @@ export const routes: RouteObject[] = [
     ),
     errorElement: <ErrorPage />,
   },
-  // Modo Proyección Kiosco / TV (Pestaña dedicada independiente sin Sidebar ni Header)
+  // Modo Proyección Kiosco / TV (Pestaña dedicada independiente sin Sidebar ni Header, solo SUPER_ADMIN)
   {
     path: ROUTES.PROYECCION,
     element: (
       <RequireAuth>
-        {withSuspense(<ProyeccionPage />)}
+        <RequireRole roles={['SUPER_ADMIN']}>
+          {withSuspense(<ProyeccionPage />)}
+        </RequireRole>
       </RequireAuth>
     ),
     errorElement: <ErrorPage />,

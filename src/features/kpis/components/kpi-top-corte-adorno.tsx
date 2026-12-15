@@ -18,6 +18,8 @@ interface KpiTopCorteAdornoProps {
   semanaIso: number;
   anioIso: number;
   modoImpresion?: boolean;
+  alturaClass?: string;
+  className?: string;
 }
 
 const COLOR_AZUL_BARRA = '#005a9c';
@@ -114,6 +116,8 @@ export function KpiTopCorteAdornoCard({
   semanaIso,
   anioIso,
   modoImpresion = false,
+  alturaClass,
+  className = '',
 }: KpiTopCorteAdornoProps) {
   const [expandido, setExpandido] = useState(false);
   const [exportarPdfOpen, setExportarPdfOpen] = useState(false);
@@ -212,8 +216,8 @@ export function KpiTopCorteAdornoCard({
 
   return (
     <>
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs print:border-slate-300">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div className={`rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs print:border-slate-300 ${className}`.trim()}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
           <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-500">
             TOP 10 DEFECTOS DE CORTE - ADORNO
           </h3>
@@ -233,7 +237,7 @@ export function KpiTopCorteAdornoCard({
           )}
         </div>
 
-        {renderGrafica(true)}
+        {renderGrafica(true, alturaClass)}
       </div>
 
       {!modoImpresion && (

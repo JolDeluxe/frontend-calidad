@@ -48,6 +48,7 @@ interface KpiFichaDepartamentoCardProps {
   vista?: 'completa' | 'hoja1' | 'hoja2';
   modoImpresion?: boolean;
   modoPptx?: boolean;
+  className?: string;
 }
 
 export function KpiFichaDepartamentoCard({
@@ -55,6 +56,7 @@ export function KpiFichaDepartamentoCard({
   vista = 'completa',
   modoImpresion = false,
   modoPptx = false,
+  className = '',
 }: KpiFichaDepartamentoCardProps) {
   const gradId = `tend-${useId().replace(/:/g, '')}`;
   const [expandido, setExpandido] = useState<'tendencia' | 'top10' | 'donde' | 'semana' | 'areas' | null>(null);
@@ -345,7 +347,7 @@ export function KpiFichaDepartamentoCard({
   );
 
   const renderListaSemana = (g: boolean) => {
-    const puedeDesplegar = !g && !modoImpresion && dataBarrasTotales.length > 6;
+    const puedeDesplegar = !g && mostrarAccionesGrafica && dataBarrasTotales.length > 6;
     const visibles = g || modoImpresion || verTodosSemana || dataBarrasTotales.length <= 6 ? dataBarrasTotales : dataBarrasTotales.slice(0, 5);
     const totalSemana =
       ficha.kpis.defectosTotales > 0
@@ -426,7 +428,7 @@ export function KpiFichaDepartamentoCard({
   };
 
   const renderListaAreas = (g: boolean) => {
-    const puedeDesplegar = !g && !modoImpresion && dataBarrasApiladas.length > 6;
+    const puedeDesplegar = !g && mostrarAccionesGrafica && dataBarrasApiladas.length > 6;
     const visibles = g || modoImpresion || verTodosAreas || dataBarrasApiladas.length <= 6 ? dataBarrasApiladas : dataBarrasApiladas.slice(0, 5);
     const chartData = visibles.map((f, idx) => {
       const partes = areasPresentes
@@ -771,11 +773,13 @@ export function KpiFichaDepartamentoCard({
               Defectos de la Semana
             </h3>
             <div className="flex items-center gap-1.5">
-              <BotonTopToggle
-                verTodos={verTodosSemana}
-                total={dataBarrasTotales.length}
-                onToggle={() => setVerTodosSemana((v) => !v)}
-              />
+              {mostrarAccionesGrafica && (
+                <BotonTopToggle
+                  verTodos={verTodosSemana}
+                  total={dataBarrasTotales.length}
+                  onToggle={() => setVerTodosSemana((v) => !v)}
+                />
+              )}
               {dataBarrasTotales.length > 0 && mostrarAccionesGrafica && (
                 <>
                   <BotonExportarGrafica onClick={() => setExportarGrafica('semana')} />
@@ -799,11 +803,13 @@ export function KpiFichaDepartamentoCard({
               Por Área de Captura
             </h3>
             <div className="flex items-center gap-1.5">
-              <BotonTopToggle
-                verTodos={verTodosAreas}
-                total={dataBarrasApiladas.length}
-                onToggle={() => setVerTodosAreas((v) => !v)}
-              />
+              {mostrarAccionesGrafica && (
+                <BotonTopToggle
+                  verTodos={verTodosAreas}
+                  total={dataBarrasApiladas.length}
+                  onToggle={() => setVerTodosAreas((v) => !v)}
+                />
+              )}
               {dataBarrasApiladas.length > 0 && mostrarAccionesGrafica && (
                 <>
                   <BotonExportarGrafica onClick={() => setExportarGrafica('areas')} />
@@ -959,9 +965,9 @@ export function KpiFichaDepartamentoCard({
 
   if (vista === 'hoja1') {
     return (
-      <article className="bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-5 break-inside-avoid print:min-h-[188mm] print:flex print:flex-col print:justify-between print:break-inside-avoid print:break-after-page print:shadow-none print:border-slate-300 print:p-3 print:space-y-2.5">
+      <article className={`bg-white rounded-2xl border border-border shadow-xs p-5 sm:p-6 space-y-5 break-inside-avoid print:min-h-[188mm] print:flex print:flex-col print:justify-between print:break-inside-avoid print:break-after-page print:shadow-none print:border-slate-300 print:p-3 print:space-y-2.5 ${className}`.trim()}>
         {encabezado}
-        <div className="flex-1 flex flex-col justify-center print:justify-stretch">{bloqueHoja1}</div>
+        <div className="flex-1 min-h-0 flex flex-col justify-center print:justify-stretch">{bloqueHoja1}</div>
         {modales}
       </article>
     );
