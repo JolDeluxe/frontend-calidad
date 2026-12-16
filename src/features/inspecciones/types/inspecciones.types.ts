@@ -60,6 +60,7 @@ export interface InspeccionFilaResponse {
   folio: string;
   departamentoAuditoria: string;
   departamentoAuditoriaCodigo: string;
+  procedencia?: 'WEB' | 'LEGACY';
   fecha: string;
   lista: string;
   lote: string;

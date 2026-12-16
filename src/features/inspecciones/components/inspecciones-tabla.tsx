@@ -168,10 +168,11 @@ export function InspeccionesTabla({
   onVerDetalle,
   onCancelar,
 }: InspeccionesTablaProps): ReactNode {
-  const formatearFecha = (fechaIso: string) => {
+  const formatearFecha = (fechaIso: string, procedencia?: 'WEB' | 'LEGACY') => {
     try {
       const d = new Date(fechaIso);
       return d.toLocaleDateString('es-MX', {
+        timeZone: procedencia === 'LEGACY' ? 'UTC' : 'America/Mexico_City',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -396,7 +397,7 @@ export function InspeccionesTabla({
 
                   {/* Fecha */}
                   <td className="py-2 px-1 xl:px-1.5 font-mono font-semibold text-slate-700 text-center whitespace-nowrap truncate">
-                    {formatearFecha(row.fecha)}
+                    {formatearFecha(row.fecha, row.procedencia)}
                   </td>
 
                   {/* Lista */}

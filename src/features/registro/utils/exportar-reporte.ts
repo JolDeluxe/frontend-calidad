@@ -72,14 +72,15 @@ export function calcularResumenExportacion(
 }
 
 /**
- * Formatea una fecha ISO a DD/MM/AAAA en la zona horaria operativa America/Mexico_City.
+ * Formatea una fecha ISO a DD/MM/AAAA conservando el día calendario en LEGACY (UTC 12:00)
+ * y la zona operativa America/Mexico_City para registros WEB.
  */
-export function formatearFechaReporte(fechaIso: string): string {
+export function formatearFechaReporte(fechaIso: string, procedencia?: 'WEB' | 'LEGACY'): string {
   try {
     const d = new Date(fechaIso);
     if (Number.isNaN(d.getTime())) return fechaIso;
     return d.toLocaleDateString('es-MX', {
-      timeZone: 'America/Mexico_City',
+      timeZone: procedencia === 'LEGACY' ? 'UTC' : 'America/Mexico_City',
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -151,7 +152,7 @@ export function construirBloquesCsvExportacion(
         i + idx + 1,
         escaparCsv(detectadoEn),
         escaparCsv(item.defDepto),
-        escaparCsv(formatearFechaReporte(item.fecha)),
+        escaparCsv(formatearFechaReporte(item.fecha, item.procedencia)),
         escaparCsv(item.lista),
         escaparCsv(item.lote),
         escaparCsv(item.linea || ''),
@@ -249,7 +250,7 @@ export function construirHtmlReportePdf(
     <tr>
       <td style="text-align: center; font-family: monospace; font-size: 10px; color: #64748b;">${idx + 1}</td>
       <td style="font-weight: bold; color: #0f172a; text-transform: uppercase;">${escaparHtml(item.defDepto)}</td>
-      <td style="white-space: nowrap; font-family: monospace;">${escaparHtml(formatearFechaReporte(item.fecha))}</td>
+      <td style="white-space: nowrap; font-family: monospace;">${escaparHtml(formatearFechaReporte(item.fecha, item.procedencia))}</td>
       <td style="font-weight: 600;">${escaparHtml(item.lista)}</td>
       <td style="font-family: monospace; font-weight: 800; color: #0284c7;">${escaparHtml(item.lote)}</td>
       ${

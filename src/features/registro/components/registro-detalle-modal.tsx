@@ -15,6 +15,12 @@ export function RegistroDetalleModal({ isOpen, onClose, item }: RegistroDetalleM
 
   const fechaFormateada = (() => {
     try {
+      if (item.procedencia === 'LEGACY') {
+        return new Date(item.fecha).toLocaleDateString('es-MX', {
+          timeZone: 'UTC',
+          dateStyle: 'full',
+        });
+      }
       return new Date(item.fecha).toLocaleString('es-MX', {
         timeZone: 'America/Mexico_City',
         dateStyle: 'full',

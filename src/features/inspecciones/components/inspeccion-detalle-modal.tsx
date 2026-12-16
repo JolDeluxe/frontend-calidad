@@ -17,19 +17,25 @@ export function InspeccionDetalleModal({
 }: InspeccionDetalleModalProps) {
   if (!isOpen || !item) return null;
 
+  const esLegacySinHora = item.procedencia === 'LEGACY';
+
   const fechaHoraStr = (() => {
     try {
       const d = new Date(item.fecha);
+      const timeZone = esLegacySinHora ? 'UTC' : 'America/Mexico_City';
       const diaSemana = d.toLocaleDateString('es-MX', {
-        timeZone: 'America/Mexico_City',
+        timeZone,
         weekday: 'long',
       });
       const fechaCorta = d.toLocaleDateString('es-MX', {
-        timeZone: 'America/Mexico_City',
+        timeZone,
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
       });
+      if (esLegacySinHora) {
+        return `${diaSemana} ${fechaCorta}`;
+      }
       const hora = d.toLocaleTimeString('es-MX', {
         timeZone: 'America/Mexico_City',
         hour: '2-digit',
@@ -212,7 +218,7 @@ export function InspeccionDetalleModal({
             <div className="sm:text-right">
               <span className="text-text-muted text-2xs flex items-center sm:justify-end gap-1">
                 <Icon name="schedule" size="13px" className="text-brand-primary" />
-                Fecha y Hora de Registro:
+                {esLegacySinHora ? 'Fecha de Registro:' : 'Fecha y Hora de Registro:'}
               </span>
               <strong className="text-slate-900 font-mono text-xs capitalize">{fechaHoraStr}</strong>
             </div>
