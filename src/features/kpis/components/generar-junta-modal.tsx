@@ -106,6 +106,8 @@ export function GenerarJuntaModal({
   // Paso 1: Sincronización de archivos (Lotes CSV + Legacy TXT + Df_Ado.txt)
   const [sincronizando, setSincronizando] = useState(false);
   const [syncFinalizada, setSyncFinalizada] = useState(false);
+  const [syncPreviaEnCurso, setSyncPreviaEnCurso] = useState(false);
+  const [syncResultadoDesconocido, setSyncResultadoDesconocido] = useState(false);
   const [progresoSync, setProgresoSync] = useState(0);
   const [etapaSync, setEtapaSync] = useState('CARGANDO ARCHIVOS');
   const [ocultarBarraSync, setOcultarBarraSync] = useState(false);
@@ -263,42 +265,136 @@ export function GenerarJuntaModal({
     syncPollCancelRef.current = false;
     setSincronizando(true);
     setSyncFinalizada(false);
+    setSyncPreviaEnCurso(false);
+    setSyncResultadoDesconocido(false);
     setOcultarBarraSync(false);
     setErrorSync(null);
     setResumenSync(null);
     setProgresoSync(5);
     setEtapaSync('CARGANDO ARCHIVOS');
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setErrorSync(
+        'Sin conexión. Hubo un error al cargar los datos nuevos, inténtalo más tarde. Puedes continuar con los datos actuales.',
+      );
+      setProgresoSync(0);
+      setEtapaSync('ERROR AL CARGAR');
+      setSincronizando(false);
+      setSyncFinalizada(true);
+      return;
+    }
+
+    let pollsSinProcesoActivo = 0;
+    const MAX_POLLS_INACTIVO = 6; // ~7s de tolerancia entre el fin de Legacy y el arranque de Adorno
+
     try {
       const inicio = await kpisApi.iniciarSincronizacionArchivos();
       const desde = inicio.desde;
+      const ejecucionId = inicio.ejecucionId ?? null;
+      const esEjecucionAjena = Boolean(inicio.yaEnCurso);
+
+      if (esEjecucionAjena) {
+        setSyncPreviaEnCurso(true);
+        setEtapaSync('SINCRONIZACIÓN PREVIA EN CURSO');
+      }
 
       while (!syncPollCancelRef.current) {
-        const estado = await kpisApi.getEstadoSincronizacionArchivos(desde);
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setErrorSync(
+            'Se perdió la conexión. Hubo un error al cargar los datos nuevos, inténtalo más tarde. Puedes continuar con los datos actuales.',
+          );
+          setProgresoSync(0);
+          setEtapaSync('ERROR AL CARGAR');
+          setSincronizando(false);
+          setSyncFinalizada(true);
+          return;
+        }
+
+        const estado = await kpisApi.getEstadoSincronizacionArchivos(desde, ejecucionId);
         if (syncPollCancelRef.current) return;
-        setProgresoSync(Math.max(5, estado.porcentaje));
+
+        setProgresoSync(
+          esEjecucionAjena && !estado.finalizado
+            ? Math.max(25, estado.porcentaje)
+            : Math.max(5, estado.porcentaje),
+        );
 
         if (estado.finalizado) {
+          const outcome =
+            estado.resultadoEstado ??
+            (estado.errores && estado.errores.length > 0 ? 'CON_ERRORES' : 'EXITOSO');
+
+          if (outcome === 'DESCONOCIDO') {
+            setProgresoSync(100);
+            setEtapaSync('SINCRONIZACIÓN PREVIA FINALIZADA');
+            setSyncResultadoDesconocido(true);
+            setSyncFinalizada(true);
+            setSincronizando(false);
+            setJuntaDirty(true);
+            return;
+          }
+
+          if (outcome === 'CON_ERRORES' || (estado.errores && estado.errores.length > 0)) {
+            setProgresoSync(100);
+            setEtapaSync('CARGA CON ERRORES');
+            if (!esEjecucionAjena) setResumenSync(estado.resumen);
+            setErrorSync(
+              'Hubo un error al cargar algunos datos nuevos, inténtalo más tarde. Puedes continuar con los datos actuales.',
+            );
+            setSyncFinalizada(true);
+            setSincronizando(false);
+            setJuntaDirty(true);
+            return;
+          }
+
           setProgresoSync(100);
-          setEtapaSync('ARCHIVOS CARGADOS');
-          setResumenSync(estado.resumen);
+          setEtapaSync(esEjecucionAjena ? 'SINCRONIZACIÓN PREVIA FINALIZADA' : 'ARCHIVOS CARGADOS');
+          if (!esEjecucionAjena) setResumenSync(estado.resumen);
           setSyncFinalizada(true);
           setSincronizando(false);
           setJuntaDirty(true);
           return;
         }
 
+        // Detección real: si el servidor confirma que NO hay ningún proceso activo
+        // (ni Legacy ni Adorno ejecutándose) y tampoco finalizó, no quedarse esperando.
+        if (estado.procesoActivo === false) {
+          pollsSinProcesoActivo += 1;
+          if (pollsSinProcesoActivo >= MAX_POLLS_INACTIVO) {
+            if (esEjecucionAjena) {
+              setEtapaSync('SINCRONIZACIÓN PREVIA FINALIZADA');
+              setSyncResultadoDesconocido(true);
+            } else {
+              setErrorSync(
+                'Hubo un error al cargar los datos nuevos, inténtalo más tarde. Puedes continuar con los datos actuales.',
+              );
+              setProgresoSync(0);
+              setEtapaSync('ERROR AL CARGAR');
+            }
+            setSincronizando(false);
+            setSyncFinalizada(true);
+            return;
+          }
+        } else {
+          pollsSinProcesoActivo = 0;
+        }
+
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
     } catch (err) {
       if (syncPollCancelRef.current) return;
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo completar la sincronización de archivos.';
-      setErrorSync(msg);
+      const esTimeout =
+        err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      const detalleErr = esTimeout
+        ? ' (tiempo de espera agotado al consultar el servidor)'
+        : err instanceof ApiError
+          ? ` (${err.message})`
+          : '';
+      setErrorSync(
+        `Hubo un error al cargar los datos nuevos${detalleErr}, inténtalo más tarde. Puedes continuar con los datos actuales.`,
+      );
       setProgresoSync(0);
-      setEtapaSync('CARGA INCOMPLETA');
+      setEtapaSync('ERROR AL CARGAR');
       setSincronizando(false);
       setSyncFinalizada(true);
     }
@@ -310,6 +406,8 @@ export function GenerarJuntaModal({
       setPaso(1);
       setSincronizando(false);
       setSyncFinalizada(false);
+      setSyncPreviaEnCurso(false);
+      setSyncResultadoDesconocido(false);
       setProgresoSync(0);
       setEtapaSync('CARGANDO ARCHIVOS');
       setOcultarBarraSync(false);
@@ -733,7 +831,29 @@ export function GenerarJuntaModal({
               )}
             </div>
 
-            {syncFinalizada && !sincronizando && resumenSync && !errorSync && (
+            {syncFinalizada && !sincronizando && syncResultadoDesconocido && !errorSync && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2 text-amber-900 font-semibold">
+                  <Icon name="info" size="18px" />
+                  <span>
+                    La sincronización previa terminó, pero no fue posible verificar su resultado. Puedes continuar con los datos actuales.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {syncFinalizada && !sincronizando && syncPreviaEnCurso && !syncResultadoDesconocido && !errorSync && (
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+                <div className="flex items-center gap-2 text-emerald-700 font-semibold">
+                  <Icon name="check_circle" size="18px" />
+                  <span>
+                    La sincronización que ya estaba en curso finalizó correctamente. Ya puedes continuar con los datos actualizados.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {syncFinalizada && !sincronizando && resumenSync && !errorSync && !syncPreviaEnCurso && (
               <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-2">
                 {resumenSync.totalInsertados === 0 && resumenSync.totalActualizados === 0 ? (
                   <div className="flex items-center gap-2 text-emerald-700 font-semibold">
@@ -776,6 +896,23 @@ export function GenerarJuntaModal({
                     </div>
                   </>
                 )}
+              </div>
+            )}
+
+            {sincronizando && !errorSync && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    syncPollCancelRef.current = true;
+                    setSincronizando(false);
+                    setSyncFinalizada(true);
+                    setPaso(2);
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                >
+                  Continuar sin esperar →
+                </button>
               </div>
             )}
 

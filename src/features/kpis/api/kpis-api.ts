@@ -12,6 +12,8 @@ interface ApiResponse<T> {
   message?: string;
 }
 
+const SYNC_HTTP_TIMEOUT_MS = 15_000;
+
 export const kpisApi = {
   getSemana: async (params?: {
     anioIso?: number;
@@ -64,16 +66,20 @@ export const kpisApi = {
     const res = await httpClient.post<ApiResponse<SincronizacionArchivosInicioResponse>>(
       '/kpis/sincronizar-archivos',
       {},
+      { signal: AbortSignal.timeout(SYNC_HTTP_TIMEOUT_MS) },
     );
     return res.data!;
   },
 
   getEstadoSincronizacionArchivos: async (
     desde: string,
+    ejecucionId?: string | null,
   ): Promise<SincronizacionArchivosEstadoResponse> => {
     const q = new URLSearchParams({ desde });
+    if (ejecucionId) q.set('ejecucionId', ejecucionId);
     const res = await httpClient.get<ApiResponse<SincronizacionArchivosEstadoResponse>>(
       `/kpis/sincronizar-archivos/estado?${q.toString()}`,
+      { signal: AbortSignal.timeout(SYNC_HTTP_TIMEOUT_MS) },
     );
     return res.data!;
   },

@@ -111,14 +111,22 @@ export type EstadoFuenteSync = 'PENDIENTE' | 'EN_PROCESO' | 'EXITOSO' | 'FALLIDO
 
 export interface SincronizacionArchivosInicioResponse {
   desde: string;
+  ejecucionId?: string | null;
+  yaEnCurso?: boolean;
+  skipReason?: string | null;
   totalFuentes: number;
   archivosLegacy: string[];
   legacyAccepted: boolean;
 }
 
+export type ResultadoEstadoSync = 'EN_CURSO' | 'EXITOSO' | 'CON_ERRORES' | 'DESCONOCIDO';
+
 export interface SincronizacionArchivosEstadoResponse {
   enCurso: boolean;
+  procesoActivo?: boolean;
   finalizado: boolean;
+  resultadoEstado?: ResultadoEstadoSync;
+  ejecucionId?: string | null;
   completados: number;
   total: number;
   porcentaje: number;
