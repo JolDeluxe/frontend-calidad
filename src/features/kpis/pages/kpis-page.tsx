@@ -171,7 +171,11 @@ export function KpisPage() {
     if (!data) return [];
     if (deptoActivo === 'TODOS') return [];
     const deptoId = Number(deptoActivo);
-    return data.fichas.filter((f) => f.departamentoId === deptoId);
+    return data.fichas.filter(
+      (f) =>
+        f.fichaId === deptoActivo ||
+        (!Number.isNaN(deptoId) && f.departamentoId === deptoId)
+    );
   }, [data, deptoActivo]);
 
   const hojasExportables = useMemo<HojaExportable[]>(() => {
@@ -328,11 +332,16 @@ export function KpisPage() {
             className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 cursor-pointer min-w-[200px]"
           >
             <option value="TODOS">GENERAL</option>
-            {data?.departamentosCatalogo.map((d) => (
-              <option key={d.id} value={String(d.id)}>
-                {d.nombre}
-              </option>
-            ))}
+            {data?.fichas
+              .filter((f) => !f.esAcabadoPorLinea)
+              .map((f) => (
+                <option
+                  key={f.fichaId}
+                  value={f.departamentoId !== null ? String(f.departamentoId) : f.fichaId}
+                >
+                  {f.nombre}
+                </option>
+              ))}
           </select>
         </div>
 

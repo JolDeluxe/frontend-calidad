@@ -741,13 +741,19 @@ async function agregarDiapositivasDepartamento(
   semanaTexto: string,
   logoDataUrl: string | null,
 ) {
+  const mostrarIndice = ficha.mostrarIndiceDefectos !== false;
+  const mostrarTendencia = ficha.mostrarTendenciaSemanal !== false;
+  const mostrarEficiencia = ficha.mostrarEficiencia !== false;
+
   const slide1Id = `${ficha.fichaId}:1`;
   const slide2Id = `${ficha.fichaId}:2`;
 
   const [imgSemana, imgAreas, imgTendencia, imgTop10] = await Promise.all([
     capturarSvgGrafica(raizDom, slide1Id, 'semana', '#ffffff'),
     capturarSvgGrafica(raizDom, slide1Id, 'areas', '#ffffff'),
-    capturarSvgGrafica(raizDom, slide2Id, 'tendencia', '#ffffff'),
+    mostrarTendencia
+      ? capturarSvgGrafica(raizDom, slide2Id, 'tendencia', '#ffffff')
+      : Promise.resolve(null),
     capturarSvgGrafica(raizDom, slide2Id, 'top10', '#ffffff'),
   ]);
 
@@ -757,9 +763,9 @@ async function agregarDiapositivasDepartamento(
   agregarEncabezadoSlide(s1, pptx, ficha.nombre, null, semanaTexto, logoDataUrl);
 
   // Columna Izquierda (x: 0.45, w: 5.05)
-  // Fila 1: 3 KPIs arriba (Defectos Totales | Prod. Lograda | Índice de Defectos)
-  const wMini = 1.61;
+  // Fila 1: KPIs arriba (Defectos Totales | Prod. Lograda | [Índice de Defectos])
   const gapMini = 0.11;
+  const wMini = mostrarIndice ? 1.61 : (5.05 - gapMini) / 2;
 
   agregarCardSimple(s1, pptx, {
     x: 0.45,
@@ -779,24 +785,26 @@ async function agregarDiapositivasDepartamento(
     valor: ficha.kpis.produccionLograda.toLocaleString('es-MX'),
   });
 
-  const meta = ficha.kpis.metaDefectoPct;
-  const supera =
-    meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct > meta;
-  const cumple =
-    meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct <= meta;
-  agregarCardSimple(s1, pptx, {
-    x: 0.45 + (wMini + gapMini) * 2,
-    y: 0.94,
-    w: wMini,
-    h: 0.96,
-    etiqueta: 'Índice de Defectos',
-    valor: `${ficha.kpis.indiceDefectosPct.toFixed(2)}%`,
-    subvalor: meta !== null ? `Meta: ${meta.toFixed(2)}%` : undefined,
-    bg: supera ? 'FDF0F0' : cumple ? 'EFFAF2' : COLOR_SLATE_50,
-    borde: supera ? 'F3B8B8' : cumple ? 'A9DCB9' : COLOR_SLATE_200,
-    colorEtiqueta: supera ? COLOR_RED : cumple ? COLOR_GREEN : COLOR_SLATE_500,
-    colorValor: supera ? COLOR_RED : cumple ? COLOR_GREEN : COLOR_SLATE_900,
-  });
+  if (mostrarIndice) {
+    const meta = ficha.kpis.metaDefectoPct;
+    const supera =
+      meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct > meta;
+    const cumple =
+      meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct <= meta;
+    agregarCardSimple(s1, pptx, {
+      x: 0.45 + (wMini + gapMini) * 2,
+      y: 0.94,
+      w: wMini,
+      h: 0.96,
+      etiqueta: 'Índice de Defectos',
+      valor: `${ficha.kpis.indiceDefectosPct.toFixed(2)}%`,
+      subvalor: meta !== null ? `Meta: ${meta.toFixed(2)}%` : undefined,
+      bg: supera ? 'FDF0F0' : cumple ? 'EFFAF2' : COLOR_SLATE_50,
+      borde: supera ? 'F3B8B8' : cumple ? 'A9DCB9' : COLOR_SLATE_200,
+      colorEtiqueta: supera ? COLOR_RED : cumple ? COLOR_GREEN : COLOR_SLATE_500,
+      colorValor: supera ? COLOR_RED : cumple ? COLOR_GREEN : COLOR_SLATE_900,
+    });
+  }
 
   // Fila 2: Card central con Split 50/50 + ¿Dónde se detectaron?
   s1.addShape(pptx.ShapeType.roundRect, {
@@ -932,80 +940,82 @@ async function agregarDiapositivasDepartamento(
     });
   });
 
-  // Fila 3: Bloque Eficiencia (Depto) con 3 mini-tarjetas internas
-  s1.addShape(pptx.ShapeType.roundRect, {
-    x: 0.45,
-    y: 5.88,
-    w: 5.05,
-    h: 1.26,
-    rectRadius: 0.08,
-    fill: { color: COLOR_SLATE_50 },
-    line: { color: COLOR_SLATE_200, width: 1 },
-  });
-  s1.addText(`EFICIENCIA (${ficha.nombre.toUpperCase()})`, {
-    x: 0.62,
-    y: 5.96,
-    w: 4.71,
-    h: 0.2,
-    fontFace: FONT,
-    fontSize: 8,
-    bold: true,
-    color: COLOR_SLATE_500,
-    margin: 0,
-  });
-  const efItems = [
-    {
-      etq: 'EN OTRAS ÁREAS',
-      val: ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX'),
-      color: COLOR_NAVY,
-    },
-    {
-      etq: 'DEVOLUCIONES',
-      val: ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX'),
-      color: COLOR_SLATE_900,
-    },
-    {
-      etq: 'EFICIENCIA',
-      val: `${ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%`,
-      color: COLOR_SLATE_900,
-    },
-  ];
-  efItems.forEach((item, idx) => {
-    const xBox = 0.6 + idx * 1.62;
+  // Fila 3: Bloque Eficiencia (Depto) con 3 mini-tarjetas internas (solo si aplica)
+  if (mostrarEficiencia) {
     s1.addShape(pptx.ShapeType.roundRect, {
-      x: xBox,
-      y: 6.22,
-      w: 1.52,
-      h: 0.8,
-      rectRadius: 0.06,
-      fill: { color: 'FFFFFF' },
-      line: { color: COLOR_SLATE_200, width: 0.75 },
+      x: 0.45,
+      y: 5.88,
+      w: 5.05,
+      h: 1.26,
+      rectRadius: 0.08,
+      fill: { color: COLOR_SLATE_50 },
+      line: { color: COLOR_SLATE_200, width: 1 },
     });
-    s1.addText(item.etq, {
-      x: xBox + 0.06,
-      y: 6.3,
-      w: 1.4,
-      h: 0.22,
-      align: 'center',
+    s1.addText(`EFICIENCIA (${ficha.nombre.toUpperCase()})`, {
+      x: 0.62,
+      y: 5.96,
+      w: 4.71,
+      h: 0.2,
       fontFace: FONT,
-      fontSize: 7,
+      fontSize: 8,
       bold: true,
       color: COLOR_SLATE_500,
       margin: 0,
     });
-    s1.addText(item.val, {
-      x: xBox + 0.06,
-      y: 6.58,
-      w: 1.4,
-      h: 0.34,
-      align: 'center',
-      fontFace: FONT,
-      fontSize: 15,
-      bold: true,
-      color: item.color,
-      margin: 0,
+    const efItems = [
+      {
+        etq: 'EN OTRAS ÁREAS',
+        val: ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX'),
+        color: COLOR_NAVY,
+      },
+      {
+        etq: 'DEVOLUCIONES',
+        val: ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX'),
+        color: COLOR_SLATE_900,
+      },
+      {
+        etq: 'EFICIENCIA',
+        val: `${ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%`,
+        color: COLOR_SLATE_900,
+      },
+    ];
+    efItems.forEach((item, idx) => {
+      const xBox = 0.6 + idx * 1.62;
+      s1.addShape(pptx.ShapeType.roundRect, {
+        x: xBox,
+        y: 6.22,
+        w: 1.52,
+        h: 0.8,
+        rectRadius: 0.06,
+        fill: { color: 'FFFFFF' },
+        line: { color: COLOR_SLATE_200, width: 0.75 },
+      });
+      s1.addText(item.etq, {
+        x: xBox + 0.06,
+        y: 6.3,
+        w: 1.4,
+        h: 0.22,
+        align: 'center',
+        fontFace: FONT,
+        fontSize: 7,
+        bold: true,
+        color: COLOR_SLATE_500,
+        margin: 0,
+      });
+      s1.addText(item.val, {
+        x: xBox + 0.06,
+        y: 6.58,
+        w: 1.4,
+        h: 0.34,
+        align: 'center',
+        fontFace: FONT,
+        fontSize: 15,
+        bold: true,
+        color: item.color,
+        margin: 0,
+      });
     });
-  });
+  }
 
   // Columna Derecha (x: 5.68, w: 7.20): Defectos de la Semana arriba + Por Área de Captura abajo
   const graficasDer = [
@@ -1046,15 +1056,19 @@ async function agregarDiapositivasDepartamento(
   s2.background = { color: 'FFFFFF' };
   agregarEncabezadoSlide(s2, pptx, ficha.nombre, null, semanaTexto, logoDataUrl);
 
-  const graficasB = [
-    { x: 0.45, titulo: `Tendencia Semanal de Calidad (${ficha.nombre})`, img: imgTendencia },
-    { x: 6.76, titulo: `Top 10 Defectos Acumulados (${ficha.kpis.anio})`, img: imgTop10 },
-  ];
+  const graficasB = mostrarTendencia
+    ? [
+        { x: 0.45, w: 6.12, titulo: `Tendencia Semanal de Calidad (${ficha.nombre})`, img: imgTendencia },
+        { x: 6.76, w: 6.12, titulo: `Top 10 Defectos Acumulados (${ficha.kpis.anio})`, img: imgTop10 },
+      ]
+    : [
+        { x: 0.45, w: 12.43, titulo: `Top 10 Defectos Acumulados (${ficha.kpis.anio})`, img: imgTop10 },
+      ];
   for (const g of graficasB) {
     s2.addShape(pptx.ShapeType.roundRect, {
       x: g.x,
       y: 0.96,
-      w: 6.12,
+      w: g.w,
       h: 6.18,
       rectRadius: 0.08,
       fill: { color: 'FFFFFF' },
@@ -1063,7 +1077,7 @@ async function agregarDiapositivasDepartamento(
     s2.addText(g.titulo.toUpperCase(), {
       x: g.x + 0.16,
       y: 1.08,
-      w: 5.8,
+      w: g.w - 0.32,
       h: 0.28,
       fontFace: FONT,
       fontSize: 10,
@@ -1074,7 +1088,7 @@ async function agregarDiapositivasDepartamento(
     agregarImagenContenida(s2, g.img, {
       x: g.x + 0.12,
       y: 1.44,
-      w: 5.88,
+      w: g.w - 0.24,
       h: 5.56,
     });
   }

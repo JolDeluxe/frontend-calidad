@@ -30,11 +30,16 @@ export interface KpiTendenciaPunto {
 
 export interface KpiFichaDepartamento {
   fichaId: string;
-  departamentoId: number;
+  departamentoId: number | null;
   codigo: string;
   nombre: string;
   lineaCodigo: string | null;
   esAcabadoPorLinea: boolean;
+  esAgrupacion?: boolean;
+  integrantesIds?: number[];
+  mostrarIndiceDefectos?: boolean;
+  mostrarTendenciaSemanal?: boolean;
+  mostrarEficiencia?: boolean;
   kpis: {
     semana: number;
     anio: number;

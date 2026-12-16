@@ -101,6 +101,10 @@ export function KpiFichaDepartamentoCard({
     total: d.totalPares,
   }));
 
+  const mostrarIndice = ficha.mostrarIndiceDefectos !== false;
+  const mostrarTendencia = ficha.mostrarTendenciaSemanal !== false;
+  const mostrarEficiencia = ficha.mostrarEficiencia !== false;
+
   const meta = ficha.kpis.metaDefectoPct;
   const superaMeta =
     meta !== null && ficha.kpis.produccionLograda > 0 && ficha.kpis.indiceDefectosPct > meta;
@@ -622,8 +626,8 @@ export function KpiFichaDepartamentoCard({
     <div className="grid grid-cols-12 gap-3 sm:gap-5 items-stretch print:flex-1 print:h-full">
       {/* Columna Izquierda (5 cols): 3 KPIs arriba + ¿Dónde se detectaron? en medio + Eficiencia abajo */}
       <div className="col-span-5 min-w-0 flex flex-col justify-between gap-3">
-        {/* 3 KPIs: Defectos Totales | Prod. Lograda | Índice de Defectos */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* KPIs principales: Defectos Totales | Prod. Lograda | (Índice de Defectos si aplica) */}
+        <div className={`grid ${mostrarIndice ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
           <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 px-3 py-2.5 flex flex-col justify-between min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
               Defectos Totales
@@ -647,45 +651,47 @@ export function KpiFichaDepartamentoCard({
             </div>
           </div>
 
-          <div
-            className={`rounded-xl border px-3 py-2.5 flex flex-col justify-between min-w-0 ${
-              superaMeta
-                ? 'border-[#f3b8b8] bg-[#fdf0f0]'
-                : cumpleMeta
-                  ? 'border-[#a9dcb9] bg-[#effaf2]'
-                  : 'border-slate-200/90 bg-slate-50/50'
-            }`}
-          >
-            <span
-              className={`text-[10px] font-bold uppercase tracking-wider leading-tight ${
+          {mostrarIndice && (
+            <div
+              className={`rounded-xl border px-3 py-2.5 flex flex-col justify-between min-w-0 ${
                 superaMeta
-                  ? 'text-[#c62828]'
+                  ? 'border-[#f3b8b8] bg-[#fdf0f0]'
                   : cumpleMeta
-                    ? 'text-[#16803c]'
-                    : 'text-slate-500'
+                    ? 'border-[#a9dcb9] bg-[#effaf2]'
+                    : 'border-slate-200/90 bg-slate-50/50'
               }`}
             >
-              Índice de Defectos
-            </span>
-            <div className="mt-1">
-              <p
-                className={`text-lg sm:text-xl font-black font-codigo tabular-nums ${
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider leading-tight ${
                   superaMeta
                     ? 'text-[#c62828]'
                     : cumpleMeta
                       ? 'text-[#16803c]'
-                      : 'text-slate-900'
+                      : 'text-slate-500'
                 }`}
               >
-                {ficha.kpis.indiceDefectosPct.toFixed(2)}%
-              </p>
-              {meta !== null && (
-                <span className="text-[10px] font-medium text-slate-500 block">
-                  Meta: {meta.toFixed(2)}%
-                </span>
-              )}
+                Índice de Defectos
+              </span>
+              <div className="mt-1">
+                <p
+                  className={`text-lg sm:text-xl font-black font-codigo tabular-nums ${
+                    superaMeta
+                      ? 'text-[#c62828]'
+                      : cumpleMeta
+                        ? 'text-[#16803c]'
+                        : 'text-slate-900'
+                  }`}
+                >
+                  {ficha.kpis.indiceDefectosPct.toFixed(2)}%
+                </p>
+                {meta !== null && (
+                  <span className="text-[10px] font-medium text-slate-500 block">
+                    Meta: {meta.toFixed(2)}%
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Bloque medio: Defectos Totales | Otras áreas + ¿Dónde se detectaron? */}
@@ -731,38 +737,40 @@ export function KpiFichaDepartamentoCard({
           </div>
         </div>
 
-        {/* Bloque inferior: En otras áreas | Devoluciones | Eficiencia */}
-        <div className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-3 space-y-2">
-          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Eficiencia ({ficha.nombre})
-          </span>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
-              <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
-                En otras áreas
-              </span>
-              <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-[#1e4f9c] tabular-nums">
-                {ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX')}
-              </span>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
-              <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
-                Devoluciones
-              </span>
-              <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-slate-900 tabular-nums">
-                {ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX')}
-              </span>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
-              <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
-                Eficiencia
-              </span>
-              <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-slate-900 tabular-nums">
-                {ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%
-              </span>
+        {/* Bloque inferior: En otras áreas | Devoluciones | Eficiencia (solo si aplica) */}
+        {mostrarEficiencia && (
+          <div className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-3 space-y-2">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Eficiencia ({ficha.nombre})
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
+                  En otras áreas
+                </span>
+                <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-[#1e4f9c] tabular-nums">
+                  {ficha.eficienciaInspector.defectosEnOtrasAreas.toLocaleString('es-MX')}
+                </span>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
+                  Devoluciones
+                </span>
+                <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-slate-900 tabular-nums">
+                  {ficha.eficienciaInspector.devoluciones.toLocaleString('es-MX')}
+                </span>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-center">
+                <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-tight">
+                  Eficiencia
+                </span>
+                <span className="mt-1 block text-base sm:text-lg font-black font-codigo text-slate-900 tabular-nums">
+                  {ficha.eficienciaInspector.porcentajeEficiencia.toFixed(2)}%
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Columna Derecha (7 cols): Defectos de la Semana arriba + Por Área de Captura abajo */}
@@ -831,21 +839,23 @@ export function KpiFichaDepartamentoCard({
   );
 
   const bloqueHoja2 = (
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 print:flex-1 print:h-full">
-        <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Tendencia Semanal de Calidad ({ficha.nombre})
-            </h3>
-            {mostrarAccionesGrafica && (
-              <div className="flex items-center gap-1.5">
-                <BotonExportarGrafica onClick={() => setExportarGrafica('tendencia')} />
-                <BotonExpandir onClick={() => setExpandido('tendencia')} />
-              </div>
-            )}
+      <div className={`grid ${mostrarTendencia ? 'grid-cols-2' : 'grid-cols-1'} gap-3 sm:gap-5 print:flex-1 print:h-full`}>
+        {mostrarTendencia && (
+          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Tendencia Semanal de Calidad ({ficha.nombre})
+              </h3>
+              {mostrarAccionesGrafica && (
+                <div className="flex items-center gap-1.5">
+                  <BotonExportarGrafica onClick={() => setExportarGrafica('tendencia')} />
+                  <BotonExpandir onClick={() => setExpandido('tendencia')} />
+                </div>
+              )}
+            </div>
+            <div className="flex-1 min-h-56 w-full" data-pptx-chart="tendencia">{renderTendencia(false)}</div>
           </div>
-          <div className="flex-1 min-h-56 w-full" data-pptx-chart="tendencia">{renderTendencia(false)}</div>
-        </div>
+        )}
 
         <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200/90 p-3 sm:p-4 flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-3">
