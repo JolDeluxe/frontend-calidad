@@ -240,6 +240,7 @@ export interface FiltrosInspeccionesQueryParams {
   inspectorId?: number;
   terminalId?: number;
   soloEliminados?: boolean;
+  soloExternos?: boolean;
 }
 
 export interface GetFilasInspeccionQueryParams extends FiltrosInspeccionesQueryParams {

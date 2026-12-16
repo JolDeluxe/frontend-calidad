@@ -202,6 +202,7 @@ export function RegistroPage() {
       filtrosUrl.inspectorId,
       filtrosUrl.busqueda,
       filtrosUrl.soloEliminados,
+      filtrosUrl.soloExternos,
       filtrosUrl.anio,
       filtrosUrl.mes,
       filtrosUrl.anioIso,
@@ -445,6 +446,7 @@ export function RegistroPage() {
         periodo: 'hoy',
         esSeleccionInicial: true,
         soloEliminados: false,
+        soloExternos: false,
       },
       periodosDisponibles
     );
@@ -953,8 +955,34 @@ export function RegistroPage() {
               )}
             </div>
 
-            {/* Lado derecho: Selector de DEPTOS, Línea (si aplica), Exportar y Papelera (SIEMPRE EN 1 LÍNEA) */}
+            {/* Lado derecho: Otros deptos., Selector de DEPTOS, Línea (si aplica), Exportar y Papelera (SIEMPRE EN 1 LÍNEA) */}
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap ml-auto">
+              {/* Filtro: Otros deptos. */}
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={Boolean(filtros.soloExternos)}
+                onClick={() =>
+                  aplicarNuevosFiltros((prev) => ({
+                    ...prev,
+                    soloExternos: !prev.soloExternos,
+                  }))
+                }
+                title="Mostrar defectos cuyo departamento responsable es diferente del departamento donde fueron encontrados"
+                className={`inline-flex items-center gap-1.5 px-2.5 h-7.5 rounded-lg border text-2xs sm:text-xs font-bold focus:outline-none focus:ring-1 focus:ring-brand-accent/50 shadow-2xs cursor-pointer transition-colors shrink-0 select-none ${
+                  filtros.soloExternos
+                    ? 'bg-brand-primary/10 text-brand-primary border-brand-primary/40'
+                    : 'bg-white text-slate-700 border-slate-300 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <Icon
+                  name={filtros.soloExternos ? 'check_box' : 'check_box_outline_blank'}
+                  size="14px"
+                  className={filtros.soloExternos ? 'text-brand-primary' : 'text-slate-400'}
+                />
+                <span className="whitespace-nowrap">Otros deptos.</span>
+              </button>
+
               {/* Selector de Inspector activo (comentado a petición del usuario para optimizar espacio horizontal)
               {puedeFiltrarInspector && (
                 <div className="w-44 sm:w-48 shrink-0 min-w-0">

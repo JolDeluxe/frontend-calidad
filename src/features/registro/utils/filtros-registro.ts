@@ -465,6 +465,7 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
   const lineaRaw = searchParams.get('linea');
   const busquedaRaw = searchParams.get('q');
   const eliminadosRaw = searchParams.get('eliminados') === 'true';
+  const externosRaw = searchParams.get('externos') === 'true';
 
   const departamentosIds = deptosRaw
     ? deptosRaw
@@ -496,6 +497,7 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
     inspectorId: inspectorRaw && /^\d+$/.test(inspectorRaw) ? Number(inspectorRaw) : undefined,
     lineaTexto: lineaRaw?.trim() || undefined,
     soloEliminados: eliminadosRaw,
+    soloExternos: externosRaw,
   };
 }
 
@@ -556,6 +558,7 @@ export function serializarFiltrosASearchParams(filtros: FiltrosRegistroState): U
   if (filtros.inspectorId) params.set('inspector', String(filtros.inspectorId));
   if (filtros.lineaTexto?.trim()) params.set('linea', filtros.lineaTexto.trim());
   if (filtros.soloEliminados) params.set('eliminados', 'true');
+  if (filtros.soloExternos) params.set('externos', 'true');
 
   return params;
 }
@@ -820,6 +823,7 @@ export function construirQueryInspecciones(
     lineaTexto: filtros.lineaTexto?.trim() || undefined,
     inspectorId: filtros.inspectorId || undefined,
     soloEliminados: filtros.soloEliminados === true,
+    soloExternos: filtros.soloExternos === true,
   };
 
   if (filtros.departamentosIds && filtros.departamentosIds.length > 0) {
@@ -1079,6 +1083,7 @@ export function tieneFiltrosActivos(filtros: FiltrosRegistroState): boolean {
       filtros.departamentoAuditoriaId ||
       filtros.inspectorId ||
       filtros.lineaTexto ||
-      filtros.soloEliminados
+      filtros.soloEliminados ||
+      filtros.soloExternos
   );
 }

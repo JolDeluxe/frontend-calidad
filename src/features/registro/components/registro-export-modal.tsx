@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { inspeccionesApi } from '@/features/inspecciones/api/inspecciones-api';
 import { CalendarioDiaPicker } from './calendario-dia-picker';
 import {
+  construirQueryInspecciones,
   construirQueryPeriodosDisponibles,
   describirPeriodoActivo,
   formatearEtiquetaAnio,
@@ -156,6 +157,7 @@ export function RegistroExportModal({
       filtros.inspectorId,
       filtros.busqueda,
       filtros.soloEliminados,
+      filtros.soloExternos,
       filtros.anio,
       filtros.mes,
       filtros.anioIso,
@@ -205,6 +207,7 @@ export function RegistroExportModal({
     filtros.fechaHasta,
     filtros.busqueda,
     filtros.soloEliminados,
+    filtros.soloExternos,
     filtros.departamentoId,
     filtros.departamentosIds,
     filtros.lineaTexto,
@@ -299,15 +302,21 @@ export function RegistroExportModal({
       filtros.fechaHasta === filtrosActivos.fechaHasta &&
       (filtros.busqueda || '') === (filtrosActivos.busqueda || '') &&
       Boolean(filtros.soloEliminados) === Boolean(filtrosActivos.soloEliminados) &&
+      Boolean(filtros.soloExternos) === Boolean(filtrosActivos.soloExternos) &&
       sonMismosDeptos &&
       filtros.lineaTexto === filtrosActivos.lineaTexto &&
       filtros.inspectorId === filtrosActivos.inspectorId
     );
   }, [filtros, filtrosActivos]);
 
-  // Para modalidad 'rango', periodos.dias solo incluye el mes seleccionado; consultar el total exacto en servidor
+  // Para modalidad 'rango' o cuando está activo 'soloExternos', consultar el total exacto en servidor
   useEffect(() => {
-    if (!isOpen || filtros.periodo !== 'rango' || !estadoConsulta.listo || coincideConVistaActual) {
+    if (
+      !isOpen ||
+      !estadoConsulta.listo ||
+      coincideConVistaActual ||
+      (filtros.periodo !== 'rango' && !filtros.soloExternos)
+    ) {
       setCalculandoConteoRango(false);
       return;
     }
@@ -317,15 +326,7 @@ export function RegistroExportModal({
     const timer = setTimeout(() => {
       inspeccionesApi
         .getFilasInspeccion({
-          periodo: 'rango',
-          fechaDesde: filtros.fechaDesde,
-          fechaHasta: filtros.fechaHasta,
-          departamentoId: filtros.departamentoId,
-          departamentosIds: filtros.departamentosIds,
-          lineaTexto: filtros.lineaTexto,
-          inspectorId: filtros.inspectorId,
-          busqueda: filtros.busqueda,
-          soloEliminados: filtros.soloEliminados,
+          ...construirQueryInspecciones(filtros),
           page: 1,
           limit: 1,
         })
@@ -363,6 +364,7 @@ export function RegistroExportModal({
     filtros.inspectorId,
     filtros.busqueda,
     filtros.soloEliminados,
+    filtros.soloExternos,
   ]);
 
   const conteoEstimado = useMemo(() => {

@@ -32,6 +32,7 @@ export interface FiltrosRegistroState {
   lineaTexto?: string;
   inspectorId?: number;
   soloEliminados?: boolean;
+  soloExternos?: boolean;
 }
 
 export interface CeldaCalendarioDia {

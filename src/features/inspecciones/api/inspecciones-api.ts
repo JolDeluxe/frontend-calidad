@@ -50,6 +50,9 @@ function construirQueryStringInspecciones(params?: GetFilasInspeccionQueryParams
   if (params.soloEliminados !== undefined) {
     query.set('soloEliminados', String(params.soloEliminados));
   }
+  if (params.soloExternos !== undefined) {
+    query.set('soloExternos', String(params.soloExternos));
+  }
   if (params.page) query.set('page', params.page.toString());
   if (params.limit) query.set('limit', params.limit.toString());
 
