@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/http-client';
+import { kpisApi } from '@/features/kpis/api/kpis-api';
 import { datosGApi } from '../api/datos-g-api';
 import type {
   CapacidadesDatosG,
@@ -37,17 +38,23 @@ export function CapturaProduccionModal({
 }: CapturaProduccionModalProps) {
   const [anioSel, setAnioSel] = useState(anioIso);
   const [semanaSel, setSemanaSel] = useState(semanaIso);
+  const [tabActiva, setTabActiva] = useState<'departamentos' | 'calidad-total'>('departamentos');
   const [detalle, setDetalle] = useState<ProduccionSemanalDetalleResponse | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
   const [devoluciones, setDevoluciones] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  const [totalRechazos, setTotalRechazos] = useState('');
+  const [paresSinIncidencia, setParesSinIncidencia] = useState('');
+  const [cargandoCsc, setCargandoCsc] = useState(false);
+  const [errorCsc, setErrorCsc] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setAnioSel(anioIso);
     setSemanaSel(semanaIso);
+    setTabActiva('departamentos');
   }, [isOpen, anioIso, semanaIso]);
 
   useEffect(() => {
@@ -88,6 +95,36 @@ export function CapturaProduccionModal({
       cancelado = true;
     };
   }, [isOpen, anioSel, semanaSel, lineaId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelado = false;
+
+    const cargarCsc = async () => {
+      setCargandoCsc(true);
+      setErrorCsc(null);
+      try {
+        const res = await kpisApi.getCalidadCsc({ anioIso: anioSel, semanaIso: semanaSel });
+        if (cancelado) return;
+        setTotalRechazos(res.totalRechazos !== null ? String(res.totalRechazos) : '');
+        setParesSinIncidencia(res.paresSinIncidencia !== null ? String(res.paresSinIncidencia) : '');
+      } catch (err) {
+        if (cancelado) return;
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar los datos de Calidad Total.';
+        setErrorCsc(msg);
+      } finally {
+        if (!cancelado) setCargandoCsc(false);
+      }
+    };
+
+    void cargarCsc();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, anioSel, semanaSel]);
 
   const listaAnios =
     aniosDisponibles && aniosDisponibles.length > 0 ? aniosDisponibles : [anioSel];
@@ -151,8 +188,57 @@ export function CapturaProduccionModal({
     }));
   };
 
+  const rechNum = totalRechazos.trim() !== '' ? Number(totalRechazos) : null;
+  const sinIncNum = paresSinIncidencia.trim() !== '' ? Number(paresSinIncidencia) : null;
+  const totalProdCsc = rechNum !== null && sinIncNum !== null ? rechNum + sinIncNum : null;
+  const pctCsc =
+    totalProdCsc !== null && totalProdCsc > 0 && rechNum !== null
+      ? Number(((rechNum / totalProdCsc) * 100).toFixed(2))
+      : null;
+
   const handleGuardar = async () => {
-    if (!detalle || !puedeEditar) return;
+    if (!puedeEditar) return;
+
+    if (tabActiva === 'calidad-total') {
+      setErrorCsc(null);
+      const rawRech = totalRechazos.trim();
+      const rawSin = paresSinIncidencia.trim();
+      if (rawRech === '' || rawSin === '') {
+        setErrorCsc('Captura tanto Total rechazados como Pares sin incidencia.');
+        return;
+      }
+      const numRech = Number(rawRech);
+      const numSin = Number(rawSin);
+      if (!Number.isInteger(numRech) || numRech < 0 || !Number.isInteger(numSin) || numSin < 0) {
+        setErrorCsc('Los valores deben ser enteros mayores o iguales a 0.');
+        return;
+      }
+
+      setGuardando(true);
+      try {
+        await kpisApi.guardarCalidadCsc({
+          anioIso: anioSel,
+          semanaIso: semanaSel,
+          totalRechazos: numRech,
+          paresSinIncidencia: numSin,
+        });
+        toast.success(`Calidad Total guardada para la Semana ${semanaSel}`);
+        onSaved();
+        onClose();
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : 'Error al guardar Calidad Total.';
+        setErrorCsc(msg);
+        toast.error(msg);
+      } finally {
+        setGuardando(false);
+      }
+      return;
+    }
+
+    if (!detalle) return;
     setErrorLocal(null);
 
     const registros = deptosVisibles.map((d) => {
@@ -267,7 +353,118 @@ export function CapturaProduccionModal({
           )}
         </div>
 
-        {cargando ? (
+        {/* Pestañas: Producción por Depto vs Calidad Total */}
+        <div
+          role="tablist"
+          aria-label="Tipo de captura semanal"
+          className="inline-flex w-full rounded-xl border border-slate-200 bg-slate-100/80 p-1 gap-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabActiva === 'departamentos'}
+            onClick={() => setTabActiva('departamentos')}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              tabActiva === 'departamentos'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Producción por Departamento
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabActiva === 'calidad-total'}
+            onClick={() => setTabActiva('calidad-total')}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+              tabActiva === 'calidad-total'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Calidad Total
+          </button>
+        </div>
+
+        {tabActiva === 'calidad-total' ? (
+          <div className="space-y-4">
+            {errorCsc && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                {errorCsc}
+              </div>
+            )}
+
+            {cargandoCsc ? (
+              <div className="py-10 text-center text-sm text-slate-500">
+                Cargando datos de Calidad Total...
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-700 block">
+                      Total rechazados
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      disabled={!puedeEditar || guardando}
+                      value={totalRechazos}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== '' && !/^\d+$/.test(val)) return;
+                        setTotalRechazos(val);
+                        setErrorCsc(null);
+                      }}
+                      placeholder="Sin captura"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-codigo text-sm text-right text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-primario/25 disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-700 block">
+                      Pares sin incidencia
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      disabled={!puedeEditar || guardando}
+                      value={paresSinIncidencia}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== '' && !/^\d+$/.test(val)) return;
+                        setParesSinIncidencia(val);
+                        setErrorCsc(null);
+                      }}
+                      placeholder="Sin captura"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-codigo text-sm text-right text-slate-900 focus:outline-none focus:ring-2 focus:ring-marca-primario/25 disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <div>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      Pares Producidos
+                    </span>
+                    <span className="font-codigo text-base font-bold text-slate-900 tabular-nums">
+                      {totalProdCsc !== null ? totalProdCsc.toLocaleString('es-MX') : '—'}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      % Calidad Total
+                    </span>
+                    <span className="font-codigo text-base font-black text-slate-900 tabular-nums">
+                      {pctCsc !== null ? `${pctCsc.toFixed(2)}%` : '—'}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        ) : cargando ? (
           <div className="py-10 text-center text-sm text-slate-500">
             Cargando departamentos...
           </div>
@@ -372,7 +569,7 @@ export function CapturaProduccionModal({
             variant="guardar"
             icon="save"
             isLoading={guardando}
-            disabled={cargando || !detalle}
+            disabled={tabActiva === 'departamentos' ? cargando || !detalle : cargandoCsc}
             onClick={() => void handleGuardar()}
           >
             Guardar
