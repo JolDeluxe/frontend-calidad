@@ -151,3 +151,166 @@ export interface SincronizacionArchivosEstadoResponse {
   };
   errores: string[];
 }
+
+export interface KpiAnalisisDefectoItem {
+  defectoId: number;
+  clave: number;
+  defecto: string;
+  clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
+  paresDefectuosos: number;
+  incidencias: number;
+  participacionPct: number;
+  modelosAfectados: number;
+  modeloPrincipal: {
+    modeloKey: string;
+    modelo: string;
+    esConcentradoSinLote: boolean;
+    pares: number;
+  } | null;
+}
+
+export interface KpiAnalisisModeloItem {
+  modeloKey: string;
+  modelo: string;
+  descripcion: string | null;
+  variantesDescripcion: number;
+  esConcentradoSinLote: boolean;
+  etiquetaEspecial: string | null;
+  paresDefectuosos: number;
+  incidencias: number;
+  tiposDefectos: number;
+  participacionPct: number;
+  defectoPrincipal: {
+    defectoId: number;
+    clave: number;
+    defecto: string;
+    pares: number;
+  } | null;
+}
+
+export interface KpiAnalisisCruceItem {
+  defectoId: number;
+  defectoClave: number;
+  defectoNombre: string;
+  modeloKey: string;
+  modelo: string;
+  esConcentradoSinLote: boolean;
+  paresDefectuosos: number;
+  incidencias: number;
+  participacionPct: number;
+}
+
+export interface KpisAnalisisModelosResponse {
+  semana: {
+    anioIso: number;
+    semanaIso: number;
+    yearWeek: number;
+    codigo: string;
+    fechaInicio: string;
+    fechaFin: string;
+    label: string;
+  };
+  ambito: {
+    clave: string;
+    nombre: string;
+    tipo: 'GENERAL' | 'DEPARTAMENTO' | 'LINEA' | 'AGRUPACION';
+    lineaCodigo: string | null;
+  };
+  resumen: {
+    totalParesOficialKpis: number;
+    totalIncidenciasOficialKpis: number;
+    totalParesDefectuosos: number;
+    totalIncidencias: number;
+    totalDefectosDistintos: number;
+    totalModelosDistintos: number;
+    concentracionTop5ModelosPct: number;
+    concentracionTop5DefectosPct: number;
+    contieneConcentradoSinLote: boolean;
+    incluirConcentradoSinLote: boolean;
+    paresConcentradoSinLote: number;
+    incidenciasConcentradoSinLote: number;
+  };
+  defectos: KpiAnalisisDefectoItem[];
+  modelos: KpiAnalisisModeloItem[];
+  cruces: KpiAnalisisCruceItem[];
+}
+
+export interface KpiAnalisisDetalleItem {
+  detalleId: number;
+  inspeccionId: number;
+  folio: string;
+  fecha: string;
+  procedencia: 'WEB' | 'LEGACY';
+  lote: string | null;
+  lista: string | null;
+  modelo: string;
+  descripcion: string | null;
+  esConcentradoSinLote: boolean;
+  etiquetaEspecial: string | null;
+  defectoId: number;
+  defectoClave: number;
+  defectoNombre: string;
+  clasificacion: 'CRITICO' | 'MAYOR' | 'MENOR';
+  paresDefectuosos: number;
+  departamentoResponsableId: number;
+  departamentoResponsable: string;
+  departamentoAuditoriaId: number;
+  departamentoAuditoria: string;
+  lugarDeteccion: string;
+  esDeptoExterno: boolean;
+  linea: string | null;
+  inspector: string;
+}
+
+export interface KpisAnalisisDetalleResponse {
+  semana: {
+    anioIso: number;
+    semanaIso: number;
+    yearWeek: number;
+    fechaInicio: string;
+    fechaFin: string;
+    label: string;
+  };
+  ambito: {
+    clave: string;
+    nombre: string;
+    tipo: 'GENERAL' | 'DEPARTAMENTO' | 'LINEA' | 'AGRUPACION';
+    lineaCodigo: string | null;
+  };
+  filtrosAplicados: {
+    defectoId: number | null;
+    modelo: string | null;
+    soloConcentradoSinLote: boolean | null;
+    incluirConcentradoSinLote: boolean;
+  };
+  totales: {
+    totalIncidencias: number;
+    totalParesDefectuosos: number;
+  };
+  paginacion: {
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+  items: KpiAnalisisDetalleItem[];
+}
+
+export interface GetAnalisisModelosParams {
+  anioIso?: number;
+  semanaIso?: number;
+  ambito?: string;
+  incluirConcentradoSinLote?: boolean;
+  modo?: 'completo' | 'resumen';
+}
+
+export interface GetAnalisisModelosDetalleParams {
+  anioIso?: number;
+  semanaIso?: number;
+  ambito?: string;
+  defectoId?: number;
+  modelo?: string;
+  soloConcentradoSinLote?: boolean;
+  incluirConcentradoSinLote?: boolean;
+  page?: number;
+  limit?: number;
+}

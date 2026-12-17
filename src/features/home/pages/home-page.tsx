@@ -11,6 +11,7 @@ import {
   inspeccionesApi,
   type ContadorDeptoMetrica,
   type TopDefectoDashboardItem,
+  type TopModeloDashboardItem,
   type RutaCruzadaDashboardItem,
   type DefectoCruzadoDashboardItem,
 } from '@/features/inspecciones/api/inspecciones-api';
@@ -103,6 +104,10 @@ export function HomePage() {
   const [vistaTopBota, setVistaTopBota] = useState<'grafica' | 'tabla'>('grafica');
   const [mostrarTodosCruzados, setMostrarTodosCruzados] = useState<boolean>(false);
   const [topPorLinea, setTopPorLinea] = useState<Record<string, TopDefectoDashboardItem[]>>({});
+  const [topModelosGlobal, setTopModelosGlobal] = useState<TopModeloDashboardItem[]>([]);
+  const [topModelosPorDepto, setTopModelosPorDepto] = useState<
+    Record<string, TopModeloDashboardItem[]>
+  >({});
   const [cargandoMetricas, setCargandoMetricas] = useState(true);
 
   // Cargar periodos disponibles reales al montar
@@ -189,8 +194,10 @@ export function HomePage() {
       setFiltroRutaSeleccionada(null);
       setMostrarTodosCruzados(false);
 
-      // 3. Top por línea (BOTA)
+      // 3. Top por línea (BOTA) y Top Modelos con Más Defectos
       setTopPorLinea(resp.topSemanal || { BOTA: [] });
+      setTopModelosGlobal(resp.topModelos || []);
+      setTopModelosPorDepto(resp.topModelosPorDepto || {});
     } catch (err) {
       console.error('Error al consultar métricas del dashboard:', err);
       setContadoresDepto([]);
@@ -202,6 +209,8 @@ export function HomePage() {
       setFiltroRutaSeleccionada(null);
       setMostrarTodosCruzados(false);
       setTopPorLinea({ BOTA: [] });
+      setTopModelosGlobal([]);
+      setTopModelosPorDepto({});
     } finally {
       setCargandoMetricas(false);
     }
@@ -393,6 +402,13 @@ export function HomePage() {
     return [...base].sort((a, b) => (b.pares ?? b.defectos) - (a.pares ?? a.defectos));
   }, [itemsTopBotaBase, deptoFiltradoNombre]);
 
+  const itemsTopModelos = useMemo(() => {
+    if (deptoFiltradoId !== null) {
+      return topModelosPorDepto[String(deptoFiltradoId)] ?? [];
+    }
+    return topModelosGlobal;
+  }, [deptoFiltradoId, topModelosPorDepto, topModelosGlobal]);
+
   const pctCruzado =
     totalPares > 0 ? ((totalParesCruzados / totalPares) * 100).toFixed(1) : '0.0';
   const deptoPrincipal = contadoresDepto[0] ?? null;
@@ -414,7 +430,7 @@ export function HomePage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-marca-primario hover:text-marca-primario transition-colors cursor-pointer"
             >
               <Icon name="analytics" size="15px" />
-              <span>KPIs</span>
+              <span>Indicadores</span>
             </button>
             <button
               type="button"
@@ -897,8 +913,9 @@ export function HomePage() {
         )}
       </div>
 
-      {/* 6. TOP 10 DEFECTOS POR LÍNEA — BOTA (BARRAS INSTITUCIONALES + VISTA TABLA) */}
-      <div className="bg-white border border-border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+      {/* 6. TOP 10 DEFECTOS POR LÍNEA — BOTA | TOP MODELOS CON MÁS DEFECTOS */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+      <div className="bg-white border border-border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3 flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
           <div className="flex items-center gap-2">
             <Icon name="leaderboard" size="18px" className="text-[#1e4f9c]" />
@@ -1076,6 +1093,119 @@ export function HomePage() {
             </table>
           </div>
         )}
+      </div>
+
+      {/* 6B. TOP MODELOS CON MÁS DEFECTOS POR DEPARTAMENTO (AFECTADO POR EL FILTRO DE PERÍODO Y DEPARTAMENTO) */}
+      <div className="bg-white border border-border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 min-h-[38px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <Icon name="inventory_2" size="18px" className="text-[#1e4f9c] shrink-0" />
+            <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 truncate">
+              Top Modelos con Más Defectos
+            </h2>
+            {deptoFiltradoNombre && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase shrink-0">
+                {deptoFiltradoNombre}
+              </span>
+            )}
+          </div>
+
+          {!cargandoMetricas && itemsTopModelos.length > 0 && (
+            <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+              {itemsTopModelos.length} {itemsTopModelos.length === 1 ? 'modelo' : 'modelos'}
+            </span>
+          )}
+        </div>
+
+        {cargandoMetricas ? (
+          <div className="space-y-2.5 p-2">
+            {[1, 2, 3, 4, 5].map((row) => (
+              <Skeleton key={row} className="h-6 w-full" />
+            ))}
+          </div>
+        ) : itemsTopModelos.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400 italic my-auto">
+            Sin modelos con defectos registrados para este filtro.
+          </div>
+        ) : (
+          (() => {
+            const maxParesModelo = Math.max(...itemsTopModelos.map((m) => m.pares), 1);
+            return (
+              <div className="space-y-2">
+                {itemsTopModelos.map((item, idx) => {
+                  const pctBar = (item.pares / maxParesModelo) * 100;
+                  const esPrimero = idx === 0;
+                  return (
+                    <div
+                      key={`${item.modelo}_${item.departamentoId}_${idx}`}
+                      title={
+                        item.descripcion
+                          ? `${item.modelo} · ${item.descripcion} · ${item.departamentoNombre} (${item.pares} ${item.pares === 1 ? 'par' : 'pares'})`
+                          : `${item.modelo} · ${item.departamentoNombre} (${item.pares} ${item.pares === 1 ? 'par' : 'pares'})`
+                      }
+                      className="grid grid-cols-12 items-center gap-2 sm:gap-3 py-1 rounded-lg hover:bg-slate-50/80 px-1.5"
+                    >
+                      <div className="col-span-5 sm:col-span-4 min-w-0 flex items-center gap-2">
+                        <span
+                          className={`font-codigo text-xs tabular-nums shrink-0 ${
+                            esPrimero ? 'font-black text-slate-900' : 'font-semibold text-slate-400'
+                          }`}
+                        >
+                          {idx + 1}.
+                        </span>
+                        <span
+                          className={`font-codigo text-xs shrink-0 ${
+                            esPrimero ? 'font-black text-slate-900' : 'font-bold text-slate-800'
+                          }`}
+                        >
+                          {item.modelo}
+                        </span>
+                        {item.descripcion && (
+                          <span className="text-[11px] text-slate-400 truncate">
+                            {item.descripcion}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="col-span-4 sm:col-span-5">
+                        <div className="h-4 w-full rounded-md bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-md transition-all ${
+                              esPrimero ? 'bg-[#12356e]' : 'bg-[#1e4f9c]'
+                            }`}
+                            style={{ width: `${Math.max(2, pctBar)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="col-span-3 flex items-center justify-end gap-2 min-w-0">
+                        {item.departamentoNombre && (
+                          <span
+                            className="hidden md:inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase whitespace-nowrap truncate max-w-[110px]"
+                            title={item.departamentoNombre}
+                          >
+                            {item.departamentoNombre}
+                          </span>
+                        )}
+                        <span
+                          className={`w-[54px] text-right whitespace-nowrap shrink-0 font-codigo text-xs tabular-nums ${
+                            esPrimero ? 'font-black text-slate-900' : 'font-bold text-slate-700'
+                          }`}
+                        >
+                          {item.pares.toLocaleString('es-MX')}{' '}
+                          <span className="text-[10px] font-normal text-slate-400">
+                            {item.pares === 1 ? 'par' : 'prs'}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()
+        )}
+      </div>
       </div>
 
       {/* 7. DEFECTOS ENCONTRADOS EN OTROS DEPARTAMENTOS (2 COLUMNAS: FLUJOS | DETALLE) */}

@@ -5,17 +5,30 @@ import { Icon } from '@/components/ui/icon';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/modal';
 import { kpisApi } from '../api/kpis-api';
 import { GenerarJuntaModal } from '../components/generar-junta-modal';
+import { AnalisisHojaImpresion } from '../components/analisis-modelos/analisis-hoja-impresion';
+import { KpiAnalisisCruzadoSection } from '../components/analisis-modelos/kpi-analisis-cruzado-section';
 import { KpiCalidadTotalPlantaCard } from '../components/kpi-calidad-total-planta';
 import { KpiFichaDepartamentoCard } from '../components/kpi-ficha-departamento';
 import { GraficoControlBandas, KpiGraficosControl } from '../components/kpi-graficos-control';
 import { KpiTopCorteAdornoCard } from '../components/kpi-top-corte-adorno';
 import { JuntaPresentacionPage } from './junta-presentacion-page';
-import type { KpiFichaDepartamento, KpisReporteResponse } from '../types/kpis.types';
+import type {
+  KpiFichaDepartamento,
+  KpisAnalisisModelosResponse,
+  KpisReporteResponse,
+} from '../types/kpis.types';
 
 interface HojaExportable {
   id: string;
   titulo: string;
-  tipo: 'csc' | 'planta' | 'hoja1' | 'hoja2';
+  tipo:
+    | 'csc'
+    | 'planta'
+    | 'hoja1'
+    | 'hoja2'
+    | 'analisis-deptos'
+    | 'analisis-defectos'
+    | 'analisis-modelos';
   ficha?: KpiFichaDepartamento;
 }
 
@@ -62,10 +75,13 @@ export function KpisPage() {
   const anioParam = Number(searchParams.get('anio')) || undefined;
   const semanaParam = Number(searchParams.get('semana')) || undefined;
   const deptoParam = searchParams.get('depto') || '';
+  const vistaActiva: 'indicadores' | 'analisis' =
+    searchParams.get('vista') === 'analisis' ? 'analisis' : 'indicadores';
   const printParam = searchParams.get('print') === '1';
   const juntaParam = searchParams.get('junta') === '1';
 
   const [data, setData] = useState<KpisReporteResponse | null>(null);
+  const [analisisData, setAnalisisData] = useState<KpisAnalisisModelosResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [modoImpresion, setModoImpresion] = useState(printParam);
@@ -87,8 +103,8 @@ export function KpisPage() {
       });
       setData(res);
     } catch (err) {
-      console.error('Error al cargar KPIs:', err);
-      setErrorMsg('No se pudo cargar la información de KPIs para la semana seleccionada.');
+      console.error('Error al cargar indicadores de calidad:', err);
+      setErrorMsg('No se pudo cargar la información de indicadores para la semana seleccionada.');
     } finally {
       setLoading(false);
     }
@@ -124,7 +140,12 @@ export function KpisPage() {
     }, 350);
   };
 
-  const updateParams = (updates: { anio?: number; semana?: number; depto?: string }) => {
+  const updateParams = (updates: {
+    anio?: number;
+    semana?: number;
+    depto?: string;
+    vista?: 'indicadores' | 'analisis';
+  }) => {
     const next = new URLSearchParams(searchParams);
     next.delete('print');
     next.delete('ficha');
@@ -132,6 +153,11 @@ export function KpisPage() {
     if (updates.semana !== undefined) next.set('semana', String(updates.semana));
     if (updates.depto !== undefined) {
       next.set('depto', updates.depto);
+    }
+    if (updates.vista === 'analisis') {
+      next.set('vista', 'analisis');
+    } else if (updates.vista === 'indicadores') {
+      next.delete('vista');
     }
     setSearchParams(next, { replace: true });
   };
@@ -167,6 +193,11 @@ export function KpisPage() {
 
   const deptoActivo = deptoParam || 'TODOS';
 
+  // Limpiar snapshot de análisis cuando cambie la semana o el departamento
+  useEffect(() => {
+    setAnalisisData(null);
+  }, [anioParam, semanaParam, deptoActivo]);
+
   const fichasVisibles = useMemo(() => {
     if (!data) return [];
     if (deptoActivo === 'TODOS') return [];
@@ -180,6 +211,33 @@ export function KpisPage() {
 
   const hojasExportables = useMemo<HojaExportable[]>(() => {
     if (!data) return [];
+
+    // Exportación contextual para la pestaña «Análisis Defectos × Modelos»
+    if (vistaActiva === 'analisis') {
+      if (!analisisData || analisisData.resumen.totalParesDefectuosos === 0) return [];
+      const etiquetaAmbito =
+        deptoActivo === 'TODOS' ? 'GENERAL' : analisisData.ambito.nombre;
+      const listaAnalisis: HojaExportable[] = [];
+      if (deptoActivo === 'TODOS') {
+        listaAnalisis.push({
+          id: 'analisis:deptos',
+          titulo: 'GENERAL · Defectos por Departamento',
+          tipo: 'analisis-deptos',
+        });
+      }
+      listaAnalisis.push({
+        id: 'analisis:defectos',
+        titulo: `${etiquetaAmbito} · Top 10 Defectos y Top 3 Modelos`,
+        tipo: 'analisis-defectos',
+      });
+      listaAnalisis.push({
+        id: 'analisis:modelos',
+        titulo: `${etiquetaAmbito} · Top 10 Modelos y Top 3 Defectos`,
+        tipo: 'analisis-modelos',
+      });
+      return listaAnalisis;
+    }
+
     const lista: HojaExportable[] = [];
     if (deptoActivo === 'TODOS') {
       lista.push({
@@ -224,7 +282,7 @@ export function KpisPage() {
       });
     }
     return lista;
-  }, [data, deptoActivo, fichasVisibles]);
+  }, [data, vistaActiva, analisisData, deptoActivo, fichasVisibles]);
 
   const hojasAImprimir = useMemo(() => {
     if (hojasSeleccionadas.length === 0) return hojasExportables;
@@ -254,7 +312,7 @@ export function KpisPage() {
       {/* Encabezado Principal (estilo Registro) */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80 print:hidden">
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-          KPIS DE CALIDAD
+          INDICADORES DE CALIDAD
         </h1>
 
         {data && (
@@ -372,6 +430,43 @@ export function KpisPage() {
         </div>
       </div>
 
+      {/* Pestañas principales: Indicadores | Análisis Defectos × Modelos */}
+      <div
+        role="tablist"
+        aria-label="Secciones de Indicadores de Calidad"
+        className="flex items-center gap-1 border-b border-slate-200 print:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={vistaActiva === 'indicadores'}
+          onClick={() => updateParams({ vista: 'indicadores' })}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px transition-colors cursor-pointer ${
+            vistaActiva === 'indicadores'
+              ? 'border-marca-primario text-marca-primario'
+              : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+          }`}
+        >
+          <Icon name="analytics" size="16px" />
+          <span>Indicadores</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={vistaActiva === 'analisis'}
+          onClick={() => updateParams({ vista: 'analisis' })}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 -mb-px transition-colors cursor-pointer ${
+            vistaActiva === 'analisis'
+              ? 'border-marca-primario text-marca-primario'
+              : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+          }`}
+        >
+          <Icon name="hub" size="16px" />
+          <span>Análisis Defectos × Modelos</span>
+        </button>
+      </div>
+
       {errorMsg && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           {errorMsg}
@@ -380,7 +475,7 @@ export function KpisPage() {
 
       {loading && !data ? (
         <div className="bg-white rounded-2xl border border-border p-12 text-center text-sm text-slate-500">
-          Calculando KPIs y tendencias de la semana...
+          Calculando indicadores y tendencias de la semana...
         </div>
       ) : data ? (
         modoImpresion ? (
@@ -470,9 +565,36 @@ export function KpisPage() {
                 );
               }
 
+              if (
+                (hoja.tipo === 'analisis-deptos' ||
+                  hoja.tipo === 'analisis-defectos' ||
+                  hoja.tipo === 'analisis-modelos') &&
+                analisisData
+              ) {
+                return (
+                  <div key={hoja.id} className={wrapCls}>
+                    <AnalisisHojaImpresion
+                      tipo={hoja.tipo}
+                      analisisData={analisisData}
+                      fichas={data.fichas}
+                      esUltima={esUltima}
+                    />
+                  </div>
+                );
+              }
+
               return null;
             })}
           </div>
+        ) : vistaActiva === 'analisis' ? (
+          <KpiAnalisisCruzadoSection
+            anioIso={data.semana.anioIso}
+            semanaIso={data.semana.semanaIso}
+            deptoActivo={deptoActivo}
+            fichas={data.fichas}
+            onSeleccionarDepto={(deptoId) => updateParams({ depto: deptoId })}
+            onAnalisisCargado={setAnalisisData}
+          />
         ) : (
           <>
             {/* Resumen ejecutivo y Gráficos de Control Planta/CSC (solo en GENERAL) */}
@@ -590,7 +712,9 @@ export function KpisPage() {
           title={`Exportar PDF · ${
             deptoActivo === 'TODOS'
               ? 'GENERAL'
-              : (fichasVisibles[0]?.nombre.split('—')[0]?.trim() ?? 'DEPARTAMENTO')
+              : vistaActiva === 'analisis' && analisisData
+                ? analisisData.ambito.nombre
+                : (fichasVisibles[0]?.nombre.split('—')[0]?.trim() ?? 'DEPARTAMENTO')
           }`}
           onClose={() => setModalPdfOpen(false)}
         />
@@ -714,6 +838,17 @@ export function KpisPage() {
                           modoImpresion={true}
                         />
                       )}
+                      {(hoja.tipo === 'analisis-deptos' ||
+                        hoja.tipo === 'analisis-defectos' ||
+                        hoja.tipo === 'analisis-modelos') &&
+                        analisisData && (
+                          <AnalisisHojaImpresion
+                            tipo={hoja.tipo}
+                            analisisData={analisisData}
+                            fichas={data.fichas}
+                            esUltima={true}
+                          />
+                        )}
                     </MiniPreviewHoja>
                   </div>
                 );

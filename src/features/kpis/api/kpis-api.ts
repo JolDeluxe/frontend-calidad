@@ -1,6 +1,10 @@
 import { httpClient } from '@/lib/api/http-client';
 import type {
   CalidadCscSemanalResponse,
+  GetAnalisisModelosDetalleParams,
+  GetAnalisisModelosParams,
+  KpisAnalisisDetalleResponse,
+  KpisAnalisisModelosResponse,
   KpisReporteResponse,
   SincronizacionArchivosEstadoResponse,
   SincronizacionArchivosInicioResponse,
@@ -80,6 +84,48 @@ export const kpisApi = {
     const res = await httpClient.get<ApiResponse<SincronizacionArchivosEstadoResponse>>(
       `/kpis/sincronizar-archivos/estado?${q.toString()}`,
       { signal: AbortSignal.timeout(SYNC_HTTP_TIMEOUT_MS) },
+    );
+    return res.data!;
+  },
+
+  getAnalisisModelos: async (
+    params?: GetAnalisisModelosParams,
+  ): Promise<KpisAnalisisModelosResponse> => {
+    const q = new URLSearchParams();
+    if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
+    if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    if (params?.ambito) q.set('ambito', params.ambito);
+    if (params?.incluirConcentradoSinLote !== undefined) {
+      q.set('incluirConcentradoSinLote', String(params.incluirConcentradoSinLote));
+    }
+    if (params?.modo) q.set('modo', params.modo);
+    const qs = q.toString();
+    const res = await httpClient.get<ApiResponse<KpisAnalisisModelosResponse>>(
+      `/kpis/analisis-modelos${qs ? `?${qs}` : ''}`,
+    );
+    return res.data!;
+  },
+
+  getAnalisisModelosDetalle: async (
+    params?: GetAnalisisModelosDetalleParams,
+  ): Promise<KpisAnalisisDetalleResponse> => {
+    const q = new URLSearchParams();
+    if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
+    if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    if (params?.ambito) q.set('ambito', params.ambito);
+    if (params?.defectoId !== undefined) q.set('defectoId', String(params.defectoId));
+    if (params?.modelo) q.set('modelo', params.modelo);
+    if (params?.soloConcentradoSinLote !== undefined) {
+      q.set('soloConcentradoSinLote', String(params.soloConcentradoSinLote));
+    }
+    if (params?.incluirConcentradoSinLote !== undefined) {
+      q.set('incluirConcentradoSinLote', String(params.incluirConcentradoSinLote));
+    }
+    if (params?.page !== undefined) q.set('page', String(params.page));
+    if (params?.limit !== undefined) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    const res = await httpClient.get<ApiResponse<KpisAnalisisDetalleResponse>>(
+      `/kpis/analisis-modelos/detalle${qs ? `?${qs}` : ''}`,
     );
     return res.data!;
   },

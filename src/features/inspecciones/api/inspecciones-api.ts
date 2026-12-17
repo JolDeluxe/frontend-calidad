@@ -87,6 +87,15 @@ export interface TopDefectoDashboardItem {
   departamentoNombre?: string;
 }
 
+export interface TopModeloDashboardItem {
+  modelo: string;
+  descripcion: string | null;
+  departamentoId: number;
+  departamentoNombre: string;
+  pares: number;
+  incidencias: number;
+}
+
 export interface RutaCruzadaDashboardItem {
   origenId: number;
   origenNombre: string;
@@ -118,6 +127,8 @@ export interface DashboardMetricasResponse {
   totalParesCruzados?: number;
   totalTiposCruzados?: number;
   topSemanal: Record<string, TopDefectoDashboardItem[]>;
+  topModelos?: TopModeloDashboardItem[];
+  topModelosPorDepto?: Record<string, TopModeloDashboardItem[]>;
 }
 
 export const inspeccionesApi = {
