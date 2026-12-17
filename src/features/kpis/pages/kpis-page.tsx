@@ -16,7 +16,23 @@ import type {
   KpiFichaDepartamento,
   KpisAnalisisModelosResponse,
   KpisReporteResponse,
+  PeriodoKpis,
 } from '../types/kpis.types';
+
+const MESES_NOMBRE = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 
 interface HojaExportable {
   id: string;
@@ -72,8 +88,14 @@ export function KpisPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const autoPrintDoneRef = useRef(false);
 
+  const rawPeriodo = searchParams.get('periodo');
+  const periodoParam: PeriodoKpis =
+    rawPeriodo === 'mes' || rawPeriodo === 'rango' ? rawPeriodo : 'semana';
   const anioParam = Number(searchParams.get('anio')) || undefined;
   const semanaParam = Number(searchParams.get('semana')) || undefined;
+  const mesParam = Number(searchParams.get('mes')) || undefined;
+  const desdeParam = searchParams.get('desde') || undefined;
+  const hastaParam = searchParams.get('hasta') || undefined;
   const deptoParam = searchParams.get('depto') || '';
   const vistaActiva: 'indicadores' | 'analisis' =
     searchParams.get('vista') === 'analisis' ? 'analisis' : 'indicadores';
@@ -98,17 +120,22 @@ export function KpisPage() {
       setLoading(true);
       setErrorMsg(null);
       const res = await kpisApi.getSemana({
-        anioIso: anioParam,
-        semanaIso: semanaParam,
+        periodo: periodoParam,
+        anioIso: periodoParam === 'semana' ? anioParam : undefined,
+        semanaIso: periodoParam === 'semana' ? semanaParam : undefined,
+        anio: periodoParam === 'mes' ? anioParam : undefined,
+        mes: periodoParam === 'mes' ? mesParam : undefined,
+        fechaDesde: periodoParam === 'rango' ? desdeParam : undefined,
+        fechaHasta: periodoParam === 'rango' ? hastaParam : undefined,
       });
       setData(res);
     } catch (err) {
       console.error('Error al cargar indicadores de calidad:', err);
-      setErrorMsg('No se pudo cargar la información de indicadores para la semana seleccionada.');
+      setErrorMsg('No se pudo cargar la información de indicadores para el periodo seleccionado.');
     } finally {
       setLoading(false);
     }
-  }, [anioParam, semanaParam]);
+  }, [periodoParam, anioParam, semanaParam, mesParam, desdeParam, hastaParam]);
 
   useEffect(() => {
     if (!juntaParam) void cargar();
@@ -141,16 +168,41 @@ export function KpisPage() {
   };
 
   const updateParams = (updates: {
+    periodo?: PeriodoKpis;
     anio?: number;
     semana?: number;
+    mes?: number;
+    desde?: string;
+    hasta?: string;
     depto?: string;
     vista?: 'indicadores' | 'analisis';
   }) => {
     const next = new URLSearchParams(searchParams);
     next.delete('print');
     next.delete('ficha');
+    if (updates.periodo !== undefined) {
+      if (updates.periodo === 'semana') {
+        next.delete('periodo');
+        next.delete('mes');
+        next.delete('desde');
+        next.delete('hasta');
+      } else if (updates.periodo === 'mes') {
+        next.set('periodo', 'mes');
+        next.delete('semana');
+        next.delete('desde');
+        next.delete('hasta');
+      } else {
+        next.set('periodo', 'rango');
+        next.delete('anio');
+        next.delete('semana');
+        next.delete('mes');
+      }
+    }
     if (updates.anio !== undefined) next.set('anio', String(updates.anio));
     if (updates.semana !== undefined) next.set('semana', String(updates.semana));
+    if (updates.mes !== undefined) next.set('mes', String(updates.mes));
+    if (updates.desde !== undefined) next.set('desde', updates.desde);
+    if (updates.hasta !== undefined) next.set('hasta', updates.hasta);
     if (updates.depto !== undefined) {
       next.set('depto', updates.depto);
     }
@@ -164,6 +216,62 @@ export function KpisPage() {
 
   const anioActual = data?.semana.anioIso ?? anioParam ?? new Date().getFullYear();
   const semanaActual = data?.semana.semanaIso ?? semanaParam ?? 1;
+  const anioMesActual =
+    data?.periodoDetalle?.anio ?? anioParam ?? data?.semana.anioIso ?? new Date().getFullYear();
+  const mesActual =
+    data?.periodoDetalle?.mes ??
+    mesParam ??
+    (data?.semana.fechaInicio ? Number(data.semana.fechaInicio.slice(5, 7)) : new Date().getMonth() + 1);
+  const desdeActual = desdeParam ?? data?.semana.fechaInicio ?? '';
+  const hastaActual = hastaParam ?? data?.semana.fechaFin ?? '';
+  const periodoLabelCorto =
+    data?.periodoDetalle?.labelCorto ??
+    (data ? `Semana ${data.semana.semanaIso} · ${data.semana.anioIso}` : '');
+
+  const cambiarPeriodo = (nuevoPeriodo: PeriodoKpis) => {
+    if (nuevoPeriodo === periodoParam) return;
+    if (nuevoPeriodo === 'semana') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('print');
+      next.delete('ficha');
+      next.delete('periodo');
+      next.delete('mes');
+      next.delete('desde');
+      next.delete('hasta');
+      next.delete('anio');
+      next.delete('semana');
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    if (nuevoPeriodo === 'mes') {
+      const anioDef = anioParam ?? data?.semana.anioIso ?? new Date().getFullYear();
+      const mesDef =
+        mesParam ??
+        (data?.semana.fechaInicio ? Number(data.semana.fechaInicio.slice(5, 7)) : new Date().getMonth() + 1);
+      updateParams({ periodo: 'mes', anio: anioDef, mes: mesDef });
+      return;
+    }
+    const desdeDef = desdeParam ?? data?.semana.fechaInicio ?? '';
+    const hastaDef = hastaParam ?? data?.semana.fechaFin ?? '';
+    updateParams({
+      periodo: 'rango',
+      desde: desdeDef || undefined,
+      hasta: hastaDef || undefined,
+    });
+  };
+
+  const moverMes = (delta: -1 | 1) => {
+    let y = anioMesActual;
+    let m = mesActual + delta;
+    if (m < 1) {
+      y -= 1;
+      m = 12;
+    } else if (m > 12) {
+      y += 1;
+      m = 1;
+    }
+    updateParams({ periodo: 'mes', anio: y, mes: m });
+  };
   const ultima = data?.ultimaConcluida;
   const maxSemanaAnio = ultima && anioActual === ultima.anioIso ? ultima.semanaIso : 52;
   const puedeAvanzar = !ultima || anioActual * 100 + semanaActual < ultima.yearWeek;
@@ -328,56 +436,184 @@ export function KpisPage() {
       {/* Barra de filtros y acciones */}
       <div className="bg-white rounded-xl border border-border p-3 shadow-xs flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap print:hidden">
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap min-w-0">
-          {/* Selector de semana miércoles a martes */}
-          <div className="inline-flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => moverSemana(-1)}
-              title="Semana anterior"
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40"
-            >
-              <Icon name="chevron_left" size="18px" />
-            </button>
-
-            <select
-              value={anioActual}
-              disabled={loading}
-              onChange={(e) => updateParams({ anio: Number(e.target.value), semana: 1 })}
-              aria-label="Año"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
-            >
-              {(data?.aniosDisponibles || [anioActual]).map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={semanaActual}
-              disabled={loading}
-              onChange={(e) => updateParams({ anio: anioActual, semana: Number(e.target.value) })}
-              aria-label="Semana"
-              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
-            >
-              {Array.from({ length: maxSemanaAnio }, (_, idx) => idx + 1).map((w) => (
-                <option key={w} value={w}>
-                  Semana {w}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              disabled={loading || !puedeAvanzar}
-              onClick={() => moverSemana(1)}
-              title="Semana siguiente"
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Icon name="chevron_right" size="18px" />
-            </button>
+          {/* Selector de modalidad: Semana | Mes | Rango */}
+          <div
+            className="inline-flex items-center rounded-lg bg-slate-100 p-1 shrink-0"
+            role="group"
+            aria-label="Tipo de periodo"
+          >
+            {(['semana', 'mes', 'rango'] as const).map((p) => {
+              const etiqueta = p === 'semana' ? 'Semana' : p === 'mes' ? 'Mes' : 'Rango';
+              const activo = periodoParam === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => cambiarPeriodo(p)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    activo
+                      ? 'bg-white text-marca-primario shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {etiqueta}
+                </button>
+              );
+            })}
           </div>
+
+          {/* Controles dependientes del periodo */}
+          {periodoParam === 'semana' && (
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => moverSemana(-1)}
+                title="Semana anterior"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40"
+              >
+                <Icon name="chevron_left" size="18px" />
+              </button>
+
+              <select
+                value={anioActual}
+                disabled={loading}
+                onChange={(e) => updateParams({ anio: Number(e.target.value), semana: 1 })}
+                aria-label="Año"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {(data?.aniosDisponibles || [anioActual]).map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={semanaActual}
+                disabled={loading}
+                onChange={(e) => updateParams({ anio: anioActual, semana: Number(e.target.value) })}
+                aria-label="Semana"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {Array.from({ length: maxSemanaAnio }, (_, idx) => idx + 1).map((w) => (
+                  <option key={w} value={w}>
+                    Semana {w}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                disabled={loading || !puedeAvanzar}
+                onClick={() => moverSemana(1)}
+                title="Semana siguiente"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Icon name="chevron_right" size="18px" />
+              </button>
+            </div>
+          )}
+
+          {periodoParam === 'mes' && (
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => moverMes(-1)}
+                title="Mes anterior"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40"
+              >
+                <Icon name="chevron_left" size="18px" />
+              </button>
+
+              <select
+                value={anioMesActual}
+                disabled={loading}
+                onChange={(e) =>
+                  updateParams({ periodo: 'mes', anio: Number(e.target.value), mes: mesActual })
+                }
+                aria-label="Año del mes"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {(data?.aniosDisponibles || [anioMesActual]).map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={mesActual}
+                disabled={loading}
+                onChange={(e) =>
+                  updateParams({ periodo: 'mes', anio: anioMesActual, mes: Number(e.target.value) })
+                }
+                aria-label="Mes"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {MESES_NOMBRE.map((nombre, idx) => (
+                  <option key={idx + 1} value={idx + 1}>
+                    {nombre}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => moverMes(1)}
+                title="Mes siguiente"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40"
+              >
+                <Icon name="chevron_right" size="18px" />
+              </button>
+            </div>
+          )}
+
+          {periodoParam === 'rango' && (
+            <div className="inline-flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap">
+              <span className="text-xs font-semibold text-slate-500">Del</span>
+              <input
+                type="date"
+                value={desdeActual}
+                max={hastaActual || undefined}
+                disabled={loading}
+                aria-label="Fecha desde"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  const nextHasta = hastaActual && val > hastaActual ? val : hastaActual;
+                  updateParams({
+                    periodo: 'rango',
+                    desde: val,
+                    hasta: nextHasta || val,
+                  });
+                }}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              />
+              <span className="text-xs font-semibold text-slate-500">al</span>
+              <input
+                type="date"
+                value={hastaActual}
+                min={desdeActual || undefined}
+                disabled={loading}
+                aria-label="Fecha hasta"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  const nextDesde = desdeActual && val < desdeActual ? val : desdeActual;
+                  updateParams({
+                    periodo: 'rango',
+                    desde: nextDesde || val,
+                    hasta: val,
+                  });
+                }}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 cursor-pointer"
+              />
+            </div>
+          )}
 
           <span className="hidden sm:inline-block h-5 w-px bg-slate-200 shrink-0" />
 
@@ -475,7 +711,7 @@ export function KpisPage() {
 
       {loading && !data ? (
         <div className="bg-white rounded-2xl border border-border p-12 text-center text-sm text-slate-500">
-          Calculando indicadores y tendencias de la semana...
+          Calculando indicadores y tendencias del periodo...
         </div>
       ) : data ? (
         modoImpresion ? (
@@ -505,7 +741,7 @@ export function KpisPage() {
                           />
                         </div>
                         <span className="justify-self-end text-xl font-black tracking-tight text-slate-700 uppercase">
-                          Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                          {periodoLabelCorto}
                         </span>
                       </div>
                       <GraficoControlBandas
@@ -539,7 +775,7 @@ export function KpisPage() {
                           />
                         </div>
                         <span className="justify-self-end text-xl font-black tracking-tight text-slate-700 uppercase">
-                          Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                          {periodoLabelCorto}
                         </span>
                       </div>
                       <GraficoControlBandas
@@ -560,6 +796,7 @@ export function KpisPage() {
                       ficha={hoja.ficha}
                       vista={hoja.tipo}
                       modoImpresion={true}
+                      periodoLabel={periodoLabelCorto}
                     />
                   </div>
                 );
@@ -577,6 +814,7 @@ export function KpisPage() {
                       tipo={hoja.tipo}
                       analisisData={analisisData}
                       fichas={data.fichas}
+                      periodoLabel={periodoLabelCorto}
                       esUltima={esUltima}
                     />
                   </div>
@@ -588,8 +826,14 @@ export function KpisPage() {
           </div>
         ) : vistaActiva === 'analisis' ? (
           <KpiAnalisisCruzadoSection
+            periodo={periodoParam}
             anioIso={data.semana.anioIso}
             semanaIso={data.semana.semanaIso}
+            anio={periodoParam === 'mes' ? anioMesActual : undefined}
+            mes={periodoParam === 'mes' ? mesActual : undefined}
+            fechaDesde={periodoParam === 'rango' ? desdeActual : undefined}
+            fechaHasta={periodoParam === 'rango' ? hastaActual : undefined}
+            periodoLabel={periodoLabelCorto}
             deptoActivo={deptoActivo}
             fichas={data.fichas}
             onSeleccionarDepto={(deptoId) => updateParams({ depto: deptoId })}
@@ -698,6 +942,7 @@ export function KpisPage() {
                     key={ficha.fichaId}
                     ficha={ficha}
                     modoImpresion={false}
+                    periodoLabel={periodoLabelCorto}
                   />
                 ))}
               </div>
@@ -799,7 +1044,7 @@ export function KpisPage() {
                               <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 w-auto" />
                             </div>
                             <span className="text-right text-lg font-black uppercase text-slate-700">
-                              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                              {periodoLabelCorto}
                             </span>
                           </div>
                           <GraficoControlBandas
@@ -820,7 +1065,7 @@ export function KpisPage() {
                               <img src="/img/01_Cuadra.png" alt="Cuadra" className="h-7 w-auto" />
                             </div>
                             <span className="text-right text-lg font-black uppercase text-slate-700">
-                              Semana {data.semana.semanaIso} · {data.semana.anioIso}
+                              {periodoLabelCorto}
                             </span>
                           </div>
                           <GraficoControlBandas
@@ -836,6 +1081,7 @@ export function KpisPage() {
                           ficha={hoja.ficha}
                           vista={hoja.tipo}
                           modoImpresion={true}
+                          periodoLabel={periodoLabelCorto}
                         />
                       )}
                       {(hoja.tipo === 'analisis-deptos' ||
@@ -846,6 +1092,7 @@ export function KpisPage() {
                             tipo={hoja.tipo}
                             analisisData={analisisData}
                             fichas={data.fichas}
+                            periodoLabel={periodoLabelCorto}
                             esUltima={true}
                           />
                         )}

@@ -6,6 +6,7 @@ import type {
   KpisAnalisisDetalleResponse,
   KpisAnalisisModelosResponse,
   KpisReporteResponse,
+  PeriodoKpis,
   SincronizacionArchivosEstadoResponse,
   SincronizacionArchivosInicioResponse,
 } from '../types/kpis.types';
@@ -20,14 +21,24 @@ const SYNC_HTTP_TIMEOUT_MS = 15_000;
 
 export const kpisApi = {
   getSemana: async (params?: {
+    periodo?: PeriodoKpis;
     anioIso?: number;
     semanaIso?: number;
+    anio?: number;
+    mes?: number;
+    fechaDesde?: string;
+    fechaHasta?: string;
     departamentoId?: number;
     lineaId?: number;
   }): Promise<KpisReporteResponse> => {
     const q = new URLSearchParams();
+    if (params?.periodo) q.set('periodo', params.periodo);
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    if (params?.anio !== undefined) q.set('anio', String(params.anio));
+    if (params?.mes !== undefined) q.set('mes', String(params.mes));
+    if (params?.fechaDesde) q.set('fechaDesde', params.fechaDesde);
+    if (params?.fechaHasta) q.set('fechaHasta', params.fechaHasta);
     if (params?.departamentoId !== undefined) {
       q.set('departamentoId', String(params.departamentoId));
     }
@@ -92,8 +103,13 @@ export const kpisApi = {
     params?: GetAnalisisModelosParams,
   ): Promise<KpisAnalisisModelosResponse> => {
     const q = new URLSearchParams();
+    if (params?.periodo) q.set('periodo', params.periodo);
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    if (params?.anio !== undefined) q.set('anio', String(params.anio));
+    if (params?.mes !== undefined) q.set('mes', String(params.mes));
+    if (params?.fechaDesde) q.set('fechaDesde', params.fechaDesde);
+    if (params?.fechaHasta) q.set('fechaHasta', params.fechaHasta);
     if (params?.ambito) q.set('ambito', params.ambito);
     if (params?.incluirConcentradoSinLote !== undefined) {
       q.set('incluirConcentradoSinLote', String(params.incluirConcentradoSinLote));
@@ -110,8 +126,13 @@ export const kpisApi = {
     params?: GetAnalisisModelosDetalleParams,
   ): Promise<KpisAnalisisDetalleResponse> => {
     const q = new URLSearchParams();
+    if (params?.periodo) q.set('periodo', params.periodo);
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
+    if (params?.anio !== undefined) q.set('anio', String(params.anio));
+    if (params?.mes !== undefined) q.set('mes', String(params.mes));
+    if (params?.fechaDesde) q.set('fechaDesde', params.fechaDesde);
+    if (params?.fechaHasta) q.set('fechaHasta', params.fechaHasta);
     if (params?.ambito) q.set('ambito', params.ambito);
     if (params?.defectoId !== undefined) q.set('defectoId', String(params.defectoId));
     if (params?.modelo) q.set('modelo', params.modelo);

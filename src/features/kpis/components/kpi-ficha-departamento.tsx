@@ -48,6 +48,7 @@ interface KpiFichaDepartamentoCardProps {
   vista?: 'completa' | 'hoja1' | 'hoja2';
   modoImpresion?: boolean;
   modoPptx?: boolean;
+  periodoLabel?: string;
   className?: string;
 }
 
@@ -56,6 +57,7 @@ export function KpiFichaDepartamentoCard({
   vista = 'completa',
   modoImpresion = false,
   modoPptx = false,
+  periodoLabel,
   className = '',
 }: KpiFichaDepartamentoCardProps) {
   const gradId = `tend-${useId().replace(/:/g, '')}`;
@@ -617,7 +619,7 @@ export function KpiFichaDepartamentoCard({
         />
       </div>
       <span className="justify-self-end text-xl sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
-        Semana {ficha.kpis.semana} · {ficha.kpis.anio}
+        {periodoLabel ?? `Semana ${ficha.kpis.semana} · ${ficha.kpis.anio}`}
       </span>
     </div>
   );

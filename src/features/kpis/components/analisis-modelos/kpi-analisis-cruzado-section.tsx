@@ -4,6 +4,7 @@ import { kpisApi } from '../../api/kpis-api';
 import type {
   KpiFichaDepartamento,
   KpisAnalisisModelosResponse,
+  PeriodoKpis,
 } from '../../types/kpis.types';
 import {
   obtenerDefectosPorModelo,
@@ -17,8 +18,14 @@ import { AnalisisGeneralDepartamentos } from './analisis-general-departamentos';
 import { AnalisisModelosPanel } from './analisis-modelos-panel';
 
 interface KpiAnalisisCruzadoSectionProps {
+  periodo?: PeriodoKpis;
   anioIso: number;
   semanaIso: number;
+  anio?: number;
+  mes?: number;
+  fechaDesde?: string;
+  fechaHasta?: string;
+  periodoLabel?: string;
   deptoActivo: string;
   fichas: KpiFichaDepartamento[];
   onSeleccionarDepto?: (deptoId: string) => void;
@@ -34,8 +41,14 @@ type EjeDesglose = 'defecto' | 'modelo';
  * - 1 panel limpio de desglose al hacer clic en cualquier barra
  */
 export function KpiAnalisisCruzadoSection({
+  periodo = 'semana',
   anioIso,
   semanaIso,
+  anio,
+  mes,
+  fechaDesde,
+  fechaHasta,
+  periodoLabel,
   deptoActivo,
   fichas,
   onSeleccionarDepto,
@@ -51,6 +64,16 @@ export function KpiAnalisisCruzadoSection({
 
   const [defectoSeleccionadoId, setDefectoSeleccionadoId] = useState<number | null>(null);
   const [modeloSeleccionadoKey, setModeloSeleccionadoKey] = useState<string | null>(null);
+  const [limiteModelosDesglose, setLimiteModelosDesglose] = useState(10);
+  const [limiteDefectosDesglose, setLimiteDefectosDesglose] = useState(10);
+
+  useEffect(() => {
+    setLimiteModelosDesglose(10);
+  }, [defectoSeleccionadoId, deptoActivo, periodo, anioIso, semanaIso, anio, mes, fechaDesde, fechaHasta]);
+
+  useEffect(() => {
+    setLimiteDefectosDesglose(10);
+  }, [modeloSeleccionadoKey, deptoActivo, periodo, anioIso, semanaIso, anio, mes, fechaDesde, fechaHasta]);
 
   const subfichasLinea = useMemo(
     () => obtenerSubfichasLineaDepto(deptoActivo, fichas),
@@ -76,8 +99,13 @@ export function KpiAnalisisCruzadoSection({
         setLoading(true);
         setErrorMsg(null);
         const res = await kpisApi.getAnalisisModelos({
+          periodo,
           anioIso,
           semanaIso,
+          anio,
+          mes,
+          fechaDesde,
+          fechaHasta,
           ambito,
           incluirConcentradoSinLote: true,
           modo: 'completo',
@@ -107,7 +135,7 @@ export function KpiAnalisisCruzadoSection({
         }
       }
     },
-    [anioIso, semanaIso, ambito, onAnalisisCargado],
+    [periodo, anioIso, semanaIso, anio, mes, fechaDesde, fechaHasta, ambito, onAnalisisCargado],
   );
 
   useEffect(() => {
@@ -206,7 +234,7 @@ export function KpiAnalisisCruzadoSection({
         </div>
 
         <span className="sm:justify-self-end text-lg sm:text-2xl font-black tracking-tight text-slate-700 uppercase">
-          Semana {semanaIso} · {anioIso}
+          {periodoLabel ?? `Semana ${semanaIso} · ${anioIso}`}
         </span>
       </div>
 
@@ -234,7 +262,7 @@ export function KpiAnalisisCruzadoSection({
         <div className={`space-y-5 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
           {resumen.totalParesDefectuosos === 0 ? (
             <div className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-10 text-center text-sm text-slate-500">
-              Sin pares defectuosos registrados en esta semana para el ámbito seleccionado.
+              Sin pares defectuosos registrados en este periodo para el ámbito seleccionado.
             </div>
           ) : (
             <>
@@ -270,6 +298,12 @@ export function KpiAnalisisCruzadoSection({
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                         Modelos afectados por el defecto seleccionado
+                        {modelosDelDefecto.length > 10 && (
+                          <span className="ml-1.5 font-semibold normal-case text-slate-400">
+                            (Mostrando {Math.min(limiteModelosDesglose, modelosDelDefecto.length)} de{' '}
+                            {modelosDelDefecto.length})
+                          </span>
+                        )}
                       </span>
                       <h3 className="text-base font-black text-slate-900 mt-0.5">
                         {defectoActivo.defecto}
@@ -284,10 +318,13 @@ export function KpiAnalisisCruzadoSection({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
-                    {modelosDelDefecto.map((m) => (
+                    {modelosDelDefecto.slice(0, limiteModelosDesglose).map((m, idx) => (
                       <div key={m.modeloKey} className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs sm:text-[13px]">
-                          <div className="min-w-0 flex items-baseline gap-2">
+                          <div className="min-w-0 flex items-baseline gap-1.5">
+                            <span className="font-codigo text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
+                              {idx + 1}.
+                            </span>
                             <span className="font-codigo font-bold text-slate-900 shrink-0">
                               {m.modelo}
                             </span>
@@ -315,6 +352,34 @@ export function KpiAnalisisCruzadoSection({
                       </div>
                     ))}
                   </div>
+
+                  {modelosDelDefecto.length > 10 && (
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      {limiteModelosDesglose < modelosDelDefecto.length && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setLimiteModelosDesglose((prev) => prev + 10)}
+                          className="h-8 px-3 text-xs font-semibold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Ver {Math.min(10, modelosDelDefecto.length - limiteModelosDesglose)} más
+                          {' '}({modelosDelDefecto.length - limiteModelosDesglose} restantes)
+                        </Button>
+                      )}
+                      {limiteModelosDesglose > 10 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setLimiteModelosDesglose(10)}
+                          className="h-8 px-3 text-xs font-semibold border-slate-200 bg-white text-slate-500 hover:text-slate-700 cursor-pointer"
+                        >
+                          Mostrar solo Top 10
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -325,6 +390,12 @@ export function KpiAnalisisCruzadoSection({
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                         Defectos que afectan al modelo seleccionado
+                        {defectosDelModelo.length > 10 && (
+                          <span className="ml-1.5 font-semibold normal-case text-slate-400">
+                            (Mostrando {Math.min(limiteDefectosDesglose, defectosDelModelo.length)} de{' '}
+                            {defectosDelModelo.length})
+                          </span>
+                        )}
                       </span>
                       <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                         <h3 className="text-base font-black font-codigo text-[#1e4f9c]">
@@ -346,12 +417,17 @@ export function KpiAnalisisCruzadoSection({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
-                    {defectosDelModelo.map((d) => (
+                    {defectosDelModelo.slice(0, limiteDefectosDesglose).map((d, idx) => (
                       <div key={d.defectoId} className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-xs sm:text-[13px]">
-                          <span className="truncate font-semibold text-slate-800">
-                            {d.defectoNombre}
-                          </span>
+                          <div className="min-w-0 flex items-baseline gap-1.5">
+                            <span className="font-codigo text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
+                              {idx + 1}.
+                            </span>
+                            <span className="truncate font-semibold text-slate-800">
+                              {d.defectoNombre}
+                            </span>
+                          </div>
                           <span className="font-codigo tabular-nums font-bold text-slate-900 shrink-0">
                             {d.paresDefectuosos.toLocaleString('es-MX')}{' '}
                             <span className="font-normal text-slate-400">
@@ -370,6 +446,34 @@ export function KpiAnalisisCruzadoSection({
                       </div>
                     ))}
                   </div>
+
+                  {defectosDelModelo.length > 10 && (
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      {limiteDefectosDesglose < defectosDelModelo.length && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setLimiteDefectosDesglose((prev) => prev + 10)}
+                          className="h-8 px-3 text-xs font-semibold border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Ver {Math.min(10, defectosDelModelo.length - limiteDefectosDesglose)} más
+                          {' '}({defectosDelModelo.length - limiteDefectosDesglose} restantes)
+                        </Button>
+                      )}
+                      {limiteDefectosDesglose > 10 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setLimiteDefectosDesglose(10)}
+                          className="h-8 px-3 text-xs font-semibold border-slate-200 bg-white text-slate-500 hover:text-slate-700 cursor-pointer"
+                        >
+                          Mostrar solo Top 10
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </>

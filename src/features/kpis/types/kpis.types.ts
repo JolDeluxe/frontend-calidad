@@ -71,7 +71,19 @@ export interface KpiTopCorteAdornoItem {
   porcentaje: number;
 }
 
+export type PeriodoKpis = 'semana' | 'mes' | 'rango';
+
 export interface KpisReporteResponse {
+  periodo?: PeriodoKpis;
+  periodoDetalle?: {
+    periodo: PeriodoKpis;
+    anio?: number;
+    mes?: number;
+    fechaInicio: string;
+    fechaFin: string;
+    label: string;
+    labelCorto: string;
+  };
   semana: {
     anioIso: number;
     semanaIso: number;
@@ -296,16 +308,26 @@ export interface KpisAnalisisDetalleResponse {
 }
 
 export interface GetAnalisisModelosParams {
+  periodo?: PeriodoKpis;
   anioIso?: number;
   semanaIso?: number;
+  anio?: number;
+  mes?: number;
+  fechaDesde?: string;
+  fechaHasta?: string;
   ambito?: string;
   incluirConcentradoSinLote?: boolean;
   modo?: 'completo' | 'resumen';
 }
 
 export interface GetAnalisisModelosDetalleParams {
+  periodo?: PeriodoKpis;
   anioIso?: number;
   semanaIso?: number;
+  anio?: number;
+  mes?: number;
+  fechaDesde?: string;
+  fechaHasta?: string;
   ambito?: string;
   defectoId?: number;
   modelo?: string;

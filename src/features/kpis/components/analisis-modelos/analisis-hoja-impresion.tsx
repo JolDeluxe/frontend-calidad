@@ -15,6 +15,7 @@ interface AnalisisHojaImpresionProps {
   tipo: TipoHojaAnalisisPdf;
   analisisData: KpisAnalisisModelosResponse;
   fichas: KpiFichaDepartamento[];
+  periodoLabel?: string;
   esUltima?: boolean;
 }
 
@@ -27,6 +28,7 @@ export function AnalisisHojaImpresion({
   tipo,
   analisisData,
   fichas,
+  periodoLabel,
   esUltima = false,
 }: AnalisisHojaImpresionProps) {
   const resumenDeptos = useMemo(
@@ -78,7 +80,7 @@ export function AnalisisHojaImpresion({
 
         <div className="justify-self-end text-right">
           <span className="block text-lg font-black tracking-tight text-slate-700 uppercase leading-tight">
-            Semana {analisisData.semana.semanaIso} · {analisisData.semana.anioIso}
+            {periodoLabel ?? `Semana ${analisisData.semana.semanaIso} · ${analisisData.semana.anioIso}`}
           </span>
           <span className="block text-[10px] font-semibold text-slate-400">
             Total: {analisisData.resumen.totalParesDefectuosos.toLocaleString('es-MX')} pares
