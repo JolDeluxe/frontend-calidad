@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { ModuloLineaLayoutHeader } from '@/shared/components/modulo-linea-layout-header';
 import { GenerarJuntaModal } from '@/features/kpis/components/generar-junta-modal';
 import {
   esLineaCodigoAccesorios,
@@ -192,61 +193,36 @@ export function DatosGPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-3">
-      {/* Encabezado Principal idéntico a Registro */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-border/80">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-            ACUMULADO SEMANAL
-          </h1>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario">
-            Semana {semanaObjetivo.semanaIso}
-          </span>
-          {mostrarAvisoCaptura && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-              <Icon name="warning" size="14px" className="text-amber-600" />
-              Producción capturada en {totales.departamentosConCapturaActualCount} de{' '}
-              {totales.departamentosIncluidosCount} deptos
+      {/* Encabezado y pestañas unificadas por Línea de Negocio */}
+      <ModuloLineaLayoutHeader
+        titulo="ACUMULADO SEMANAL"
+        lineas={lineasTabs}
+        lineaActivaId={lineaActivaId ?? null}
+        onSeleccionarLinea={navegarALinea}
+        badges={
+          <>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario">
+              Semana {semanaObjetivo.semanaIso}
             </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 text-xs text-slate-600">
-          <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
-          <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
-            {periodoDescripcion}
-          </span>
-          {cargando && <Spinner size="xs" className="ml-1" />}
-        </div>
-      </div>
-
-      {/* Pestañas exclusivas por Línea de Producción (sin opción "TODAS") */}
-      {lineasTabs.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="Líneas de producción"
-          className="flex flex-wrap items-center gap-1.5 border-b border-border/80 pb-2"
-        >
-          {lineasTabs.map((linea) => {
-            const activa = linea.id === lineaActivaId;
-            return (
-              <button
-                key={linea.id}
-                type="button"
-                role="tab"
-                aria-selected={activa}
-                onClick={() => navegarALinea(linea.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer ${
-                  activa
-                    ? 'bg-marca-primario text-white shadow-xs'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                {linea.nombre}
-              </button>
-            );
-          })}
-        </div>
-      )}
+            {mostrarAvisoCaptura && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                <Icon name="warning" size="14px" className="text-amber-600" />
+                Producción capturada en {totales.departamentosConCapturaActualCount} de{' '}
+                {totales.departamentosIncluidosCount} deptos
+              </span>
+            )}
+          </>
+        }
+        derecha={
+          <>
+            <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
+            <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
+              {periodoDescripcion}
+            </span>
+            {cargando && <Spinner size="xs" className="ml-1" />}
+          </>
+        }
+      />
 
       {/* Tabla principal con barra de herramientas integrada en thead (igual que Registro) */}
       <AcumuladoSemanalTabla

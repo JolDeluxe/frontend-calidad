@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { ModuloLineaLayoutHeader } from '@/shared/components/modulo-linea-layout-header';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/modal';
 import { kpisApi } from '../api/kpis-api';
 import { GenerarJuntaModal } from '../components/generar-junta-modal';
@@ -434,53 +435,25 @@ export function KpisPage() {
         modoImpresion ? 'w-[264mm] print:w-[264mm] mx-auto space-y-4 print:space-y-0' : 'space-y-4'
       }
     >
-      {/* Encabezado Principal (estilo Registro) */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80 print:hidden">
-        <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-            INDICADORES DE CALIDAD
-          </h1>
-        </div>
-
-        {data && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
-            <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
-              {data.semana.label}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Selector de línea de negocio (BOTA | ACCESORIOS) debajo del título y antes de filtros de fecha */}
-      {lineasNegocio.length > 1 && (
-        <div className="flex items-center print:hidden">
-          <div
-            className="inline-flex items-center rounded-lg bg-slate-100 p-1 border border-slate-200/80"
-            role="group"
-            aria-label="Línea de negocio"
-          >
-            {lineasNegocio.map((lin) => {
-              const activa = lineaActivaId === lin.id;
-              return (
-                <button
-                  key={lin.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => updateParams({ lineaId: lin.id, depto: 'TODOS' })}
-                  className={`px-4 py-1.5 text-xs font-bold uppercase rounded-md transition-colors cursor-pointer ${
-                    activa
-                      ? 'bg-white text-marca-primario shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lin.nombre}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Encabezado y pestañas unificadas por Línea de Negocio */}
+      <ModuloLineaLayoutHeader
+        titulo="INDICADORES DE CALIDAD"
+        lineas={lineasNegocio}
+        lineaActivaId={lineaActivaId ?? null}
+        onSeleccionarLinea={(lineaId) => updateParams({ lineaId, depto: 'TODOS' })}
+        disabled={loading}
+        ocultarEnImpresion
+        derecha={
+          data ? (
+            <>
+              <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
+              <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
+                {data.semana.label}
+              </span>
+            </>
+          ) : undefined
+        }
+      />
 
       {/* Barra de filtros y acciones */}
       <div className="bg-white rounded-xl border border-border p-3 shadow-xs flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap print:hidden">

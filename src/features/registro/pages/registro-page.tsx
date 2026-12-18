@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
+import { ModuloLineaLayoutHeader } from '@/shared/components/modulo-linea-layout-header';
 import { RegistroHistoricoTabla } from '../components/registro-historico-tabla';
 // import { SearchableSelect } from '../components/searchable-select';
 import { CalendarioDiaPicker } from '../components/calendario-dia-picker';
@@ -158,7 +159,18 @@ export function RegistroPage() {
     inspeccionesApi
       .getLineas()
       .then((res) => {
-        if (!cancelado) setLineasNegocio(res);
+        if (cancelado) return;
+        setLineasNegocio(res);
+        // En Registro nunca existe "Todas": si no viene lineaId en URL, fijar BOTA (o la primera línea activa)
+        if (!filtrosUrlRef.current.lineaId && res.length > 0) {
+          const lineaDefault =
+            res.find((l) => l.codigo.trim().toUpperCase() === 'BOTA') ?? res[0];
+          const siguiente = {
+            ...filtrosUrlRef.current,
+            lineaId: lineaDefault.id,
+          };
+          setSearchParams(serializarFiltrosASearchParams(siguiente), { replace: true });
+        }
       })
       .catch((err) => {
         console.error('Error cargando líneas de negocio en registro', err);
@@ -643,7 +655,11 @@ export function RegistroPage() {
     }
   };
 
-  const lineaActivaRegistro = lineasNegocio.find((l) => l.id === filtros.lineaId) ?? null;
+  const lineaActivaRegistro =
+    lineasNegocio.find((l) => l.id === filtros.lineaId) ??
+    lineasNegocio.find((l) => l.codigo.trim().toUpperCase() === 'BOTA') ??
+    lineasNegocio[0] ??
+    null;
   const etiquetasUnidadRegistro = obtenerEtiquetasUnidad(
     resolverUnidadMedida({
       unidadMedida: lineaActivaRegistro?.unidadMedida,
@@ -653,59 +669,21 @@ export function RegistroPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-3">
-      {/* Encabezado Principal: Título del módulo de Registro, contador y período activo */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-border/80">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-            REGISTRO HISTÓRICO DE DEFECTOS
-          </h1>
-          {lineasNegocio.length > 1 && (
-            <div
-              className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
-              role="group"
-              aria-label="Filtrar por línea de negocio"
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  aplicarNuevosFiltros((prev) => ({
-                    ...prev,
-                    lineaId: undefined,
-                    departamentoId: undefined,
-                    departamentosIds: undefined,
-                  }))
-                }
-                className={`px-2.5 py-1 text-[11px] font-bold uppercase rounded-md transition-colors cursor-pointer ${
-                  !filtros.lineaId
-                    ? 'bg-white text-marca-primario shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Todas
-              </button>
-              {lineasNegocio.map((lin) => (
-                <button
-                  key={lin.id}
-                  type="button"
-                  onClick={() =>
-                    aplicarNuevosFiltros((prev) => ({
-                      ...prev,
-                      lineaId: lin.id,
-                      departamentoId: undefined,
-                      departamentosIds: undefined,
-                    }))
-                  }
-                  className={`px-2.5 py-1 text-[11px] font-bold uppercase rounded-md transition-colors cursor-pointer ${
-                    filtros.lineaId === lin.id
-                      ? 'bg-white text-marca-primario shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lin.nombre}
-                </button>
-              ))}
-            </div>
-          )}
+      {/* Encabezado y pestañas unificadas por Línea de Negocio (sin "Todas") */}
+      <ModuloLineaLayoutHeader
+        titulo="REGISTRO HISTÓRICO DE DEFECTOS"
+        lineas={lineasNegocio}
+        lineaActivaId={lineaActivaRegistro?.id ?? null}
+        onSeleccionarLinea={(lineaId) =>
+          aplicarNuevosFiltros((prev) => ({
+            ...prev,
+            lineaId,
+            departamentoId: undefined,
+            departamentosIds: undefined,
+            lineaTexto: undefined,
+          }))
+        }
+        badges={
           <span
             className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario"
             title={`Total de registros y ${etiquetasUnidadRegistro.plural} con defecto que cumplen con los filtros`}
@@ -713,17 +691,17 @@ export function RegistroPage() {
             {totalItems.toLocaleString('es-MX')} registros · {totalPares.toLocaleString('es-MX')}{' '}
             {etiquetasUnidadRegistro.corta}
           </span>
-        </div>
-
-        {/* Indicador de período activo */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-600">
-          <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
-          <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
-            {periodoActivoDescripcion}
-          </span>
-          {cargandoPeriodos && <Spinner size="xs" className="ml-1" />}
-        </div>
-      </div>
+        }
+        derecha={
+          <>
+            <Icon name="calendar_today" size="14px" className="text-marca-primario shrink-0" />
+            <span className="font-semibold text-slate-700 truncate max-w-xs sm:max-w-md">
+              {periodoActivoDescripcion}
+            </span>
+            {cargandoPeriodos && <Spinner size="xs" className="ml-1" />}
+          </>
+        }
+      />
 
       {/* TABLA PRINCIPAL DE REGISTROS CON FILTROS Y CABECERA STICKY */}
       <RegistroHistoricoTabla
