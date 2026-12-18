@@ -5,6 +5,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/moda
 import { toast } from '@/components/ui/toast';
 import {
   terminalesApi,
+  type ConsecutivoSerieItem,
   type TerminalGestionItem,
   type SolicitarRecuperacionResult,
 } from '@/features/terminales/api/terminales-api';
@@ -17,6 +18,7 @@ import { RespaldoOfflineModal } from '@/features/inspecciones/components/respald
 export function TerminalesPage() {
   const [terminales, setTerminales] = useState<TerminalGestionItem[]>([]);
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
+  const [series, setSeries] = useState<ConsecutivoSerieItem[]>([]);
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [deptoFiltro, setDeptoFiltro] = useState('');
@@ -26,8 +28,14 @@ export function TerminalesPage() {
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevosDeptosIds, setNuevosDeptosIds] = useState<number[]>([]);
+  const [nuevaSerieCodigo, setNuevaSerieCodigo] = useState('');
   const [cargandoSugerencia, setCargandoSugerencia] = useState(false);
   const [guardandoAlta, setGuardandoAlta] = useState(false);
+
+  // Creación rápida de serie lógica
+  const [crearSerieCodigo, setCrearSerieCodigo] = useState('');
+  const [crearSerieNombre, setCrearSerieNombre] = useState('');
+  const [creandoSerie, setCreandoSerie] = useState(false);
 
   // Modal Credencial Creada
   const [credencialCreada, setCredencialCreada] = useState<{
@@ -39,10 +47,11 @@ export function TerminalesPage() {
   const [otpGenerado, setOtpGenerado] = useState<SolicitarRecuperacionResult | null>(null);
   const [generandoOtpId, setGenerandoOtpId] = useState<number | null>(null);
 
-  // Modal Configurar (Nombre personalizado + Departamentos donde opera)
+  // Modal Configurar (Nombre personalizado + Departamentos + Serie lógica)
   const [terminalReasignar, setTerminalReasignar] = useState<TerminalGestionItem | null>(null);
   const [editarNombre, setEditarNombre] = useState('');
   const [editarDeptosIds, setEditarDeptosIds] = useState<number[]>([]);
+  const [editarSerieCodigo, setEditarSerieCodigo] = useState('');
   const [guardandoReasignar, setGuardandoReasignar] = useState(false);
 
   // Modal Revocar
@@ -55,12 +64,14 @@ export function TerminalesPage() {
   const cargarDatos = useCallback(async () => {
     try {
       setCargando(true);
-      const [terms, deptos] = await Promise.all([
+      const [terms, deptos, seriesRes] = await Promise.all([
         terminalesApi.getTerminales(),
         inspeccionesApi.getDepartamentos(),
+        terminalesApi.getSeries().catch(() => [] as ConsecutivoSerieItem[]),
       ]);
       setTerminales(terms);
       setDepartamentos(deptos.filter((d) => d.estado === 'ACTIVO'));
+      setSeries(seriesRes);
     } catch (err: any) {
       toast.error(err.message || 'Error al cargar terminales');
     } finally {
@@ -112,10 +123,12 @@ export function TerminalesPage() {
         nombre: nuevoNombre.trim() || undefined,
         departamentoId: nuevosDeptosIds[0],
         departamentosIds: nuevosDeptosIds,
+        serieConsecutivo: nuevaSerieCodigo.trim() || undefined,
       });
       setModalAltaAbierto(false);
       setNuevoNombre('');
       setNuevosDeptosIds([]);
+      setNuevaSerieCodigo('');
       setCredencialCreada({
         nombre: res.terminal.nombre,
         credencial: res.credencial,
@@ -155,6 +168,33 @@ export function TerminalesPage() {
     });
   };
 
+  const handleCrearSerieRapida = async (destino: 'alta' | 'editar') => {
+    const cod = crearSerieCodigo.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const nom = (crearSerieNombre.trim() || cod).trim();
+    if (cod.length < 2) {
+      toast.error('El código de serie debe tener al menos 2 caracteres (A-Z, 0-9, _)');
+      return;
+    }
+    setCreandoSerie(true);
+    try {
+      const creada = await terminalesApi.crearSerie({ codigo: cod, nombre: nom });
+      const actualizadas = await terminalesApi.getSeries();
+      setSeries(actualizadas);
+      if (destino === 'alta') {
+        setNuevaSerieCodigo(creada.codigo);
+      } else {
+        setEditarSerieCodigo(creada.codigo);
+      }
+      setCrearSerieCodigo('');
+      setCrearSerieNombre('');
+      toast.success(`Serie '${creada.codigo}' creada y seleccionada`);
+    } catch (err: any) {
+      toast.error(err.message || 'Error al crear la serie de consecutivo');
+    } finally {
+      setCreandoSerie(false);
+    }
+  };
+
   const handleReasignar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!terminalReasignar || editarDeptosIds.length === 0) {
@@ -181,9 +221,17 @@ export function TerminalesPage() {
         departamentoPrincipalId: editarDeptosIds[0],
       });
 
+      const serieNueva = editarSerieCodigo.trim().toUpperCase();
+      if (serieNueva && serieNueva !== (terminalReasignar.serieConsecutivo || '')) {
+        await terminalesApi.actualizarSerieTerminal(terminalReasignar.id, {
+          serieConsecutivo: serieNueva,
+        });
+      }
+
       setTerminalReasignar(null);
       setEditarNombre('');
       setEditarDeptosIds([]);
+      setEditarSerieCodigo('');
       cargarDatos();
       toast.success('Configuración de la terminal actualizada exitosamente');
     } catch (err: any) {
@@ -297,6 +345,7 @@ export function TerminalesPage() {
               ? t.departamentosIds
               : [t.departamentoId];
           setEditarDeptosIds(ids);
+          setEditarSerieCodigo(t.serieConsecutivo || '');
         }}
         onAbrirRevocar={(t) => setTerminalRevocar(t)}
         toolbar={
@@ -385,6 +434,56 @@ export function TerminalesPage() {
                     </label>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Serie lógica de consecutivo (asignación explícita) */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-100">
+              <label className="block text-slate-800 font-bold">
+                Serie de Consecutivo
+                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
+                  (Obligatoria para capturar; ej. CORTE, MONTADO, SIGMA)
+                </span>
+              </label>
+              <select
+                value={nuevaSerieCodigo}
+                onChange={(e) => setNuevaSerieCodigo(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono font-bold bg-white text-slate-800"
+              >
+                <option value="">— Seleccionar serie existente —</option>
+                {series.map((s) => (
+                  <option key={s.codigo} value={s.codigo}>
+                    {s.codigo} — {s.nombre} (último: #{s.ultimoConsecutivo})
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  placeholder="Nueva serie (ej. SIGMA)"
+                  value={crearSerieCodigo}
+                  onChange={(e) => setCrearSerieCodigo(e.target.value.toUpperCase())}
+                  maxLength={40}
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-mono uppercase bg-slate-50"
+                />
+                <input
+                  type="text"
+                  placeholder="Nombre descriptivo"
+                  value={crearSerieNombre}
+                  onChange={(e) => setCrearSerieNombre(e.target.value)}
+                  maxLength={100}
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] bg-slate-50"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={creandoSerie || crearSerieCodigo.trim().length < 2}
+                  onClick={() => void handleCrearSerieRapida('alta')}
+                  className="text-[11px] h-7.5 px-2.5 shrink-0 cursor-pointer"
+                >
+                  {creandoSerie ? '...' : '+ Serie'}
+                </Button>
               </div>
             </div>
 
@@ -563,6 +662,56 @@ export function TerminalesPage() {
                     </label>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Serie lógica de consecutivo (asignación explícita) */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-100">
+              <label className="block text-slate-800 font-bold">
+                Serie de Consecutivo
+                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
+                  (Al cambiar PC, seleccione la misma serie para conservar la numeración)
+                </span>
+              </label>
+              <select
+                value={editarSerieCodigo}
+                onChange={(e) => setEditarSerieCodigo(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono font-bold bg-white text-slate-800"
+              >
+                <option value="">— Sin serie asignada —</option>
+                {series.map((s) => (
+                  <option key={s.codigo} value={s.codigo}>
+                    {s.codigo} — {s.nombre} (último: #{s.ultimoConsecutivo})
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  placeholder="Nueva serie (ej. MONTADO)"
+                  value={crearSerieCodigo}
+                  onChange={(e) => setCrearSerieCodigo(e.target.value.toUpperCase())}
+                  maxLength={40}
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-mono uppercase bg-slate-50"
+                />
+                <input
+                  type="text"
+                  placeholder="Nombre descriptivo"
+                  value={crearSerieNombre}
+                  onChange={(e) => setCrearSerieNombre(e.target.value)}
+                  maxLength={100}
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] bg-slate-50"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={creandoSerie || crearSerieCodigo.trim().length < 2}
+                  onClick={() => void handleCrearSerieRapida('editar')}
+                  className="text-[11px] h-7.5 px-2.5 shrink-0 cursor-pointer"
+                >
+                  {creandoSerie ? '...' : '+ Serie'}
+                </Button>
               </div>
             </div>
 

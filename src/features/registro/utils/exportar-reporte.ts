@@ -1,4 +1,5 @@
 import type { InspeccionFilaResponse } from '../types/registro.types';
+import { obtenerRefFilaInspeccion } from '../../inspecciones/utils/consecutivo-display.utils';
 
 /**
  * Umbral a partir del cual se muestra una advertencia preventiva no bloqueante
@@ -35,10 +36,10 @@ export interface ResultadoExportacionReporte extends ResumenExportacion {
 export function deduplicarFilasExportacion(
   items: InspeccionFilaResponse[]
 ): InspeccionFilaResponse[] {
-  const vistos = new Set<number | string>();
+  const vistos = new Set<string>();
   const resultado: InspeccionFilaResponse[] = [];
   for (const item of items) {
-    const clave = item.id;
+    const clave = obtenerRefFilaInspeccion(item);
     if (vistos.has(clave)) continue;
     vistos.add(clave);
     resultado.push(item);
@@ -54,12 +55,13 @@ export function calcularResumenExportacion(
   items: InspeccionFilaResponse[]
 ): ResumenExportacion {
   const unicos = deduplicarFilasExportacion(items);
-  const inspeccionesSet = new Set<number>();
+  const inspeccionesSet = new Set<string>();
   let totalParesDefectuosos = 0;
 
   for (const item of unicos) {
-    if (typeof item.inspeccionId === 'number') {
-      inspeccionesSet.add(item.inspeccionId);
+    const inspKey = item.folio || (typeof item.inspeccionId === 'number' ? String(item.inspeccionId) : obtenerRefFilaInspeccion(item));
+    if (inspKey) {
+      inspeccionesSet.add(inspKey);
     }
     totalParesDefectuosos += Number(item.paresDefectuosos || 0);
   }

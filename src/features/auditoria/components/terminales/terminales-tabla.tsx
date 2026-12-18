@@ -99,6 +99,24 @@ export function TerminalesTabla({
                         Lugar de detección: <strong className="text-slate-700 uppercase">{lugarDeteccion}</strong>
                       </div>
                     )}
+                    <div className="mt-1">
+                      {t.serieConsecutivo ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono text-[10px] font-bold"
+                          title={`Serie lógica de consecutivo: ${t.serie?.nombre || t.serieConsecutivo}`}
+                        >
+                          Serie: {t.serieConsecutivo}
+                          {t.serie ? ` (#${t.serie.ultimoConsecutivo})` : ''}
+                        </span>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold"
+                          title="Esta terminal no tiene serie de consecutivo asignada; no podrá capturar hasta configurarla"
+                        >
+                          Sin serie de consecutivo
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2.5 px-4">
                     <div className="flex flex-wrap items-center gap-1.5">

@@ -135,10 +135,17 @@ export const inspeccionesApi = {
   /**
    * Obtiene la información oficial de un lote maestro por su número y opcionalmente lista.
    */
-  getLoteByCodigo: async (codigoLote: string, lista?: string): Promise<ProduccionLote> => {
+  getLoteByCodigo: async (
+    codigoLote: string,
+    lista?: string,
+    lineaId?: number,
+  ): Promise<ProduccionLote> => {
+    const params: Record<string, string | number> = {};
+    if (lista) params.lista = lista.trim();
+    if (lineaId) params.lineaId = lineaId;
     const res = await httpClient.get<ApiResponse<ProduccionLote>>(
       `/lotes/${encodeURIComponent(codigoLote.trim())}`,
-      lista ? { params: { lista: lista.trim() } } : undefined,
+      Object.keys(params).length > 0 ? { params } : undefined,
     );
     return res.data!;
   },
@@ -430,7 +437,9 @@ export const inspeccionesApi = {
       }
     }
 
-    const inspeccionesUnicas = new Set(acumulados.map((i) => i.inspeccionId)).size;
+    const inspeccionesUnicas = new Set(
+      acumulados.map((i) => i.folio || String(i.inspeccionId ?? i.ref)),
+    ).size;
     const totalPares = acumulados.reduce(
       (acc, i) => acc + (Number(i.paresDefectuosos) || 0),
       0,
@@ -453,11 +462,11 @@ export const inspeccionesApi = {
    * Elimina un detalle de defecto (solo permitido dentro de los últimos 30 días).
    */
   cancelarDetalleInspeccion: async (
-    detalleId: number,
+    identificador: string | number,
     payload?: { motivo?: string; codigoConfirmacion?: string },
   ): Promise<any> => {
     const res = await httpClient.post<ApiResponse<any>>(
-      `/inspecciones/detalles/${detalleId}/cancelar`,
+      `/inspecciones/detalles/${encodeURIComponent(String(identificador))}/cancelar`,
       payload || {},
     );
     return res.data;
@@ -467,11 +476,11 @@ export const inspeccionesApi = {
    * Recupera un detalle de defecto eliminado lógicamente.
    */
   recuperarDetalleInspeccion: async (
-    detalleId: number,
+    identificador: string | number,
     payload?: { motivo?: string },
   ): Promise<any> => {
     const res = await httpClient.post<ApiResponse<any>>(
-      `/inspecciones/detalles/${detalleId}/recuperar`,
+      `/inspecciones/detalles/${encodeURIComponent(String(identificador))}/recuperar`,
       payload || {},
     );
     return res.data;

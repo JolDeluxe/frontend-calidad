@@ -2,6 +2,7 @@ export interface LineaOperativa {
   id: number;
   codigo: string;
   nombre: string;
+  unidadMedida?: 'PARES' | 'PIEZAS';
   estado?: 'ACTIVO' | 'INACTIVO';
 }
 
@@ -55,8 +56,18 @@ export type ModalidadPeriodoInspeccion =
   | 'rango';
 
 export interface InspeccionFilaResponse {
-  id: number;
-  inspeccionId: number;
+  /** Referencia pública UUID (codigo_publico) presente para todos los roles */
+  ref?: string;
+  /** Solo presente cuando el usuario autenticado es SUPER_ADMIN */
+  id?: number;
+  /** Solo presente cuando el usuario autenticado es SUPER_ADMIN */
+  inspeccionId?: number;
+  consecutivoTerminal?: number | null;
+  serieConsecutivo?: string | null;
+  noOriginalLegacy?: string | null;
+  noOriginalLegacyEsNumerico?: boolean;
+  archivoOrigenLegacy?: string | null;
+  anioOrigenLegacy?: number | null;
   folio: string;
   departamentoAuditoria: string;
   departamentoAuditoriaCodigo: string;
@@ -268,9 +279,11 @@ export interface GetPeriodosDisponiblesQueryParams {
 }
 
 export interface CreateInspeccionPayload {
-  lote: string;
+  lote?: string | null;
   lista?: string | null;
   loteId?: number | null;
+  modeloTexto?: string | null;
+  departamentoAuditoriaId?: number | null;
   lineaId?: number | null;
   lineaTexto?: string | null;
   horma?: string | null;

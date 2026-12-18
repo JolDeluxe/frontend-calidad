@@ -2,6 +2,8 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/moda
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { DefectoClasificacionIndicator } from '@/features/defectos/components/defecto-clasificacion-indicator';
+import { useAuthSession } from '@/providers/auth-provider';
+import { esRolSuperAdmin } from '@/features/inspecciones/utils/consecutivo-display.utils';
 import type { InspeccionFilaResponse } from '../types/registro.types';
 
 export interface RegistroDetalleModalProps {
@@ -11,7 +13,10 @@ export interface RegistroDetalleModalProps {
 }
 
 export function RegistroDetalleModal({ isOpen, onClose, item }: RegistroDetalleModalProps) {
+  const { user } = useAuthSession();
   if (!item) return null;
+
+  const esSuperAdmin = esRolSuperAdmin(user);
 
   const fechaFormateada = (() => {
     try {
@@ -38,6 +43,21 @@ export function RegistroDetalleModal({ isOpen, onClose, item }: RegistroDetalleM
         onClose={onClose}
       />
       <ModalBody className="space-y-4">
+        {/* Identificador interno de BD solo visible para SUPER_ADMIN */}
+        {esSuperAdmin && item.id !== undefined && (
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] font-mono text-slate-500">
+            <span>
+              ID {item.id}
+              {item.inspeccionId !== undefined ? ` · Inspección ID ${item.inspeccionId}` : ''}
+            </span>
+            {item.consecutivoTerminal !== null && item.consecutivoTerminal !== undefined && (
+              <span className="font-semibold text-slate-700">
+                {item.serieConsecutivo ? `${item.serieConsecutivo} · ` : ''}No. {item.consecutivoTerminal}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Banner de Defecto y Clasificación */}
         <div className="p-4 bg-app-surface-muted/60 rounded-xl border border-border flex items-start justify-between gap-4">
           <div>

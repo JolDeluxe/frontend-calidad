@@ -6,6 +6,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { HighlightText } from './highlight-text';
 import { DefectoClasificacionIndicator } from '@/features/defectos/components/defecto-clasificacion-indicator';
+import { useAuthSession } from '@/providers/auth-provider';
+import {
+  esRolSuperAdmin,
+  formatearNumeroRegistro,
+  obtenerRefFilaInspeccion,
+} from '../utils/consecutivo-display.utils';
 import type { InspeccionFilaResponse } from '../types/inspecciones.types';
 
 interface InspeccionesTablaProps {
@@ -13,7 +19,7 @@ interface InspeccionesTablaProps {
   busqueda?: string;
   isLoading?: boolean;
   totalItems?: number;
-  destacadosIds?: number[];
+  destacadosIds?: Array<string | number>;
   toolbar?: ReactNode;
   puedeCargarMas?: boolean;
   cargandoMas?: boolean;
@@ -168,6 +174,9 @@ export function InspeccionesTabla({
   onVerDetalle,
   onCancelar,
 }: InspeccionesTablaProps): ReactNode {
+  const { user } = useAuthSession();
+  const esSuperAdmin = esRolSuperAdmin(user);
+
   const formatearFecha = (fechaIso: string, procedencia?: 'WEB' | 'LEGACY') => {
     try {
       const d = new Date(fechaIso);
@@ -195,7 +204,7 @@ export function InspeccionesTabla({
               </tr>
             )}
             <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wider font-semibold text-2xs select-none">
-              <th className="py-2 px-1 w-[34px] text-center whitespace-nowrap">No</th>
+              <th className="py-2 px-1 w-[58px] text-center whitespace-nowrap">No</th>
               <th className="py-2 px-1 xl:px-1.5 w-[8%] truncate whitespace-nowrap">Depto</th>
               <th className="py-2 px-1 xl:px-1.5 w-[8%] text-center whitespace-nowrap">Fecha</th>
               <th className="py-2 px-1 xl:px-1.5 w-[5.5%] text-center whitespace-nowrap truncate">Lista</th>
@@ -291,7 +300,7 @@ export function InspeccionesTabla({
 
           {/* Fila 2: Títulos de Columnas Proporcionales y Equilibradas para que NUNCA se empalmen */}
           <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wider font-semibold text-2xs select-none">
-            <th className="py-2 px-1 w-[34px] text-center whitespace-nowrap">No</th>
+            <th className="py-2 px-1 w-[58px] text-center whitespace-nowrap">No</th>
             <th className="py-2 px-1 xl:px-1.5 w-[8%] truncate whitespace-nowrap">Depto</th>
             <th className="py-2 px-1 xl:px-1.5 w-[8%] text-center whitespace-nowrap">Fecha</th>
             <th className="py-2 px-1 xl:px-1.5 w-[5.5%] text-center whitespace-nowrap truncate">Lista</th>
@@ -313,7 +322,7 @@ export function InspeccionesTabla({
           {isLoading ? (
             <TableRowsSkeleton columns={mostrarColumnaLinea ? 14 : 13} rows={10} />
           ) : (
-            items.map((row, idx) => {
+            items.map((row) => {
               // Resaltar si el defecto es externo a los departamentos activos de la terminal
               const esDeptoExterno =
                 typeof row.esDeptoExterno === 'boolean'
@@ -326,19 +335,23 @@ export function InspeccionesTabla({
                 )
                   .trim()
                   .toUpperCase()}`;
-              const esRecienGuardado = destacadosIds.includes(row.id);
+              const rowKey = obtenerRefFilaInspeccion(row);
+              const esRecienGuardado =
+                destacadosIds.includes(rowKey) ||
+                (row.id !== undefined && destacadosIds.includes(row.id));
+              const numDisplay = formatearNumeroRegistro(row);
 
               return (
                 <tr
-                  key={row.id}
+                  key={rowKey}
                   className={`transition-colors duration-200 ${
                     esRecienGuardado
                       ? 'row-newly-saved'
                       : 'hover:bg-app-surface-muted/50'
                   }`}
                 >
-                  {/* No */}
-                  <td className="py-2 px-1 xl:px-2 text-center font-mono font-semibold text-slate-500">
+                  {/* No: Consecutivo permanente por serie lógica (WEB) o indicador histórico (LEGACY) */}
+                  <td className="py-1.5 px-1 text-center font-mono whitespace-nowrap">
                     {row.esLocalPendiente ? (
                       <span
                         className={`inline-flex items-center justify-center h-5 w-5 rounded-full ${
@@ -364,7 +377,22 @@ export function InspeccionesTabla({
                         />
                       </span>
                     ) : (
-                      idx + 1
+                      <div className="flex flex-col items-center justify-center leading-tight" title={numDisplay.tooltip}>
+                        {numDisplay.esHistorico ? (
+                          <span className="inline-block px-1 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold tracking-tight">
+                            {numDisplay.texto}
+                          </span>
+                        ) : (
+                          <span className="font-bold text-slate-700 text-[11px] xl:text-xs">
+                            {numDisplay.texto}
+                          </span>
+                        )}
+                        {esSuperAdmin && row.id !== undefined && (
+                          <span className="text-[9px] font-normal text-slate-400 leading-none mt-0.5">
+                            ID {row.id}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </td>
 

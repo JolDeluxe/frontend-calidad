@@ -29,6 +29,7 @@ export interface FiltrosRegistroState {
   departamentosIds?: number[];
   departamentoResponsableId?: number;
   departamentoAuditoriaId?: number;
+  lineaId?: number;
   lineaTexto?: string;
   inspectorId?: number;
   soloEliminados?: boolean;

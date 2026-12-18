@@ -108,7 +108,9 @@ function generateUuidV4(): string {
  * para detectar colisiones o alteraciones locales/remotas de clave de idempotencia.
  */
 export async function computeCanonicalPayloadHash(payload: {
-  lote: string;
+  lote?: string | null;
+  modeloTexto?: string | null;
+  departamentoAuditoriaId?: number | null;
   lineaId?: number | null;
   detalles: Array<{ defectoId: number; paresDefectuosos: number }>;
 }): Promise<string> {
@@ -116,7 +118,9 @@ export async function computeCanonicalPayloadHash(payload: {
     .map((d) => `${d.defectoId}:${d.paresDefectuosos}`)
     .sort()
     .join('|');
-  const canonicalString = `${payload.lote.trim().toUpperCase()}::${payload.lineaId ?? 'null'}::${canonicalDetalles}`;
+  const loteNorm = (payload.lote ?? '').trim().toUpperCase();
+  const modeloNorm = (payload.modeloTexto ?? '').trim().toUpperCase();
+  const canonicalString = `${loteNorm}::${modeloNorm}::${payload.departamentoAuditoriaId ?? 'null'}::${payload.lineaId ?? 'null'}::${canonicalDetalles}`;
   const encoder = new TextEncoder();
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(canonicalString));
   return Array.from(new Uint8Array(digest))
@@ -250,8 +254,26 @@ export class InspeccionesOfflineService {
     const cachedTerminal = await idbDatabase.get<TerminalProfileStore>('terminal_profile', 'local');
     const terminalId = params.terminal?.id ?? cachedTerminal?.terminalId;
     const terminalNombre = params.terminal?.nombre ?? cachedTerminal?.nombre ?? 'Terminal Local';
+    const terminalDeptosPermitidos = new Set<number>(
+      [
+        params.terminal?.departamentoId,
+        cachedTerminal?.departamentoId,
+        ...(cachedTerminal?.departamentosIds ?? []),
+      ].filter((id): id is number => typeof id === 'number' && id > 0),
+    );
+    const deptoSolicitado = params.payload.departamentoAuditoriaId ?? null;
+    if (
+      deptoSolicitado &&
+      terminalDeptosPermitidos.size > 0 &&
+      !terminalDeptosPermitidos.has(deptoSolicitado)
+    ) {
+      throw new Error(
+        'El producto o departamento seleccionado no está asignado a esta estación de trabajo.',
+      );
+    }
+
     const departamentoAuditoriaId =
-      params.terminal?.departamentoId ?? cachedTerminal?.departamentoId;
+      deptoSolicitado ?? params.terminal?.departamentoId ?? cachedTerminal?.departamentoId;
 
     if (!terminalId || !departamentoAuditoriaId) {
       throw new Error(
@@ -259,17 +281,14 @@ export class InspeccionesOfflineService {
       );
     }
 
-    // 4. Validar lote contra `cat_lotes` (o exigir contingencia justificada)
-    const codigoLote = params.payload.lote.trim().toUpperCase();
-    if (!codigoLote) {
-      throw new Error('El código de lote es obligatorio.');
-    }
-
-    const loteLocal = await catalogoOfflineService.getLoteLocal(codigoLote);
+    // 4. Validar lote contra `cat_lotes` (opcional si es captura general sin lote, ej. ACCESORIOS)
+    const codigoLote = (params.payload.lote ?? '').trim().toUpperCase();
+    const tieneLote = codigoLote.length > 0;
+    const loteLocal = tieneLote ? await catalogoOfflineService.getLoteLocal(codigoLote) : null;
     const esContingencia = Boolean(params.esContingencia);
     const motivoContingencia = params.motivoContingencia?.trim() || null;
 
-    if (!loteLocal) {
+    if (tieneLote && !loteLocal) {
       if (!esContingencia) {
         throw new Error(
           `El lote '${codigoLote}' no existe en el catálogo local de lotes activos. Verifique el número de lote o utilice el registro en contingencia justificada.`,
@@ -330,7 +349,9 @@ export class InspeccionesOfflineService {
 
     const idLocalCliente = params.idLocalClienteOpcional || generateUuidV4();
     const payloadHash = await computeCanonicalPayloadHash({
-      lote: codigoLote,
+      lote: tieneLote ? codigoLote : null,
+      modeloTexto: params.payload.modeloTexto ?? null,
+      departamentoAuditoriaId: deptoSolicitado,
       lineaId: params.payload.lineaId ?? null,
       detalles,
     });
@@ -360,7 +381,9 @@ export class InspeccionesOfflineService {
       esContingencia,
       motivoContingencia,
       payload: {
-        lote: codigoLote,
+        lote: tieneLote ? codigoLote : null,
+        modeloTexto: params.payload.modeloTexto?.trim().toUpperCase() || null,
+        departamentoAuditoriaId: deptoSolicitado,
         lineaId: params.payload.lineaId ?? null,
         lineaTexto: params.payload.lineaTexto ?? null,
         horma: params.payload.horma ?? loteLocal?.horma ?? null,
@@ -448,7 +471,9 @@ export class InspeccionesOfflineService {
         continue;
       }
 
-      const loteLocal = await catalogoOfflineService.getLoteLocal(item.payload.lote);
+      const loteLocal = item.payload.lote
+        ? await catalogoOfflineService.getLoteLocal(item.payload.lote)
+        : null;
       const deptoFromDef =
         item.payload.detalles.find((d) => d.defDeptoId === item.departamentoAuditoriaId && d.defDeptoNombre)
           ?.defDeptoNombre ||
@@ -473,6 +498,7 @@ export class InspeccionesOfflineService {
           det.defDeptoNombre ?? defLocal?.departamentoNombre ?? deptoAudNombre;
 
         const fila: InspeccionFilaResponse = {
+          ref: `local-${item.idLocalCliente}-${idx}`,
           id: computeLocalRowId(item.idLocalCliente, idx),
           inspeccionId: computeLocalRowId(item.idLocalCliente, 0),
           folio: item.folioServidor || `LOCAL-${item.idLocalCliente.slice(0, 8).toUpperCase()}`,
@@ -480,9 +506,12 @@ export class InspeccionesOfflineService {
           departamentoAuditoriaCodigo: deptoAudCodigo,
           fecha: item.fechaCapturaDispositivo,
           lista: loteLocal?.lista || (item.esContingencia ? 'CONTINGENCIA' : 'LOCAL'),
-          lote: item.payload.lote,
-          linea: item.payload.lineaTexto || 'L1',
-          modelo: loteLocal?.modelo || (item.esContingencia ? 'POR VALIDAR' : 'SINCRONIZACIÓN PENDIENTE'),
+          lote: item.payload.lote || 'SIN LOTE',
+          linea: item.payload.lineaTexto || (item.payload.lote ? 'L1' : ''),
+          modelo:
+            loteLocal?.modelo ||
+            item.payload.modeloTexto ||
+            (item.esContingencia ? 'POR VALIDAR' : 'SINCRONIZACIÓN PENDIENTE'),
           descripcion: item.esContingencia
             ? `Contingencia: ${item.motivoContingencia || 'Lote no precargado'}`
             : (loteLocal?.descripcion ?? null),
@@ -715,7 +744,13 @@ export class InspeccionesOfflineService {
                 esContingencia: Boolean(c.esContingencia),
                 motivoContingencia: c.motivoContingencia?.trim() || null,
                 payload: {
-                  lote: c.payload.lote.trim(),
+                  lote: c.payload.lote ? c.payload.lote.trim() : null,
+                  modeloTexto: c.payload.modeloTexto?.trim() || null,
+                  departamentoAuditoriaId:
+                    typeof c.payload.departamentoAuditoriaId === 'number' &&
+                    c.payload.departamentoAuditoriaId > 0
+                      ? c.payload.departamentoAuditoriaId
+                      : null,
                   lineaId: typeof c.payload.lineaId === 'number' && c.payload.lineaId > 0 ? c.payload.lineaId : null,
                   lineaTexto: c.payload.lineaTexto?.trim() || null,
                   horma: c.payload.horma?.trim() || null,

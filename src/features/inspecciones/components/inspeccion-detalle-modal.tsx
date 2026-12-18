@@ -2,6 +2,11 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/moda
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { DefectoClasificacionIndicator } from '@/features/defectos/components/defecto-clasificacion-indicator';
+import { useAuthSession } from '@/providers/auth-provider';
+import {
+  esRolSuperAdmin,
+  formatearNumeroRegistro,
+} from '../utils/consecutivo-display.utils';
 import type { InspeccionFilaResponse } from '../types/inspecciones.types';
 
 export interface InspeccionDetalleModalProps {
@@ -15,7 +20,11 @@ export function InspeccionDetalleModal({
   onClose,
   item,
 }: InspeccionDetalleModalProps) {
+  const { user } = useAuthSession();
   if (!isOpen || !item) return null;
+
+  const esSuperAdmin = esRolSuperAdmin(user);
+  const numDisplay = formatearNumeroRegistro(item);
 
   const esLegacySinHora = item.procedencia === 'LEGACY';
 
@@ -83,6 +92,42 @@ export function InspeccionDetalleModal({
     <Modal isOpen={isOpen} onClose={onClose} className="max-w-lg">
       <ModalHeader title="Detalle Completo de Captura" onClose={onClose} />
       <ModalBody className="space-y-3.5 text-xs">
+        {/* Identificador permanente del registro (consecutivo por serie o referencia histórica) */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <span className="text-2xs uppercase tracking-wider font-semibold text-slate-500">
+                No. Registro
+              </span>
+              {numDisplay.esHistorico ? (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono text-xs font-bold">
+                  {numDisplay.texto}
+                </span>
+              ) : (
+                <span className="font-mono text-sm font-black text-slate-900">
+                  {numDisplay.texto}
+                </span>
+              )}
+              {item.serieConsecutivo && (
+                <span className="text-2xs font-bold uppercase text-slate-500">
+                  · {item.serieConsecutivo}
+                </span>
+              )}
+            </div>
+            {esSuperAdmin && item.id !== undefined && (
+              <span className="text-[10px] font-mono text-slate-400 mt-0.5">
+                ID {item.id}
+                {item.inspeccionId !== undefined ? ` · Inspección ID ${item.inspeccionId}` : ''}
+              </span>
+            )}
+          </div>
+          {item.procedencia === 'LEGACY' && item.noOriginalLegacy && !item.noOriginalLegacyEsNumerico && (
+            <span className="text-[10px] font-mono text-slate-500 truncate max-w-[180px]" title={item.noOriginalLegacy}>
+              Ref: {item.noOriginalLegacy}
+            </span>
+          )}
+        </div>
+
         {item.esLocalPendiente && (
           <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 space-y-1">
             <div className="flex items-center justify-between gap-2 font-bold text-2xs uppercase tracking-wider">

@@ -2,10 +2,25 @@ import { httpClient, type ApiResponse } from '@/lib/api/http-client';
 import type { TerminalEstadoResponse, TerminalPublicInfo } from '../services/terminal-storage';
 import type { TerminalDepartamentoProfileItem } from '@/lib/db/idb-database';
 
+export interface ConsecutivoSerieItem {
+  codigo: string;
+  nombre: string;
+  ultimoConsecutivo: number;
+  terminalesCount: number;
+  fechaCreacion: string;
+  fechaActualizacion: string;
+}
+
 export interface TerminalGestionItem {
   id: number;
   nombre: string;
   departamentoId: number;
+  serieConsecutivo?: string | null;
+  serie?: {
+    codigo: string;
+    nombre: string;
+    ultimoConsecutivo: number;
+  } | null;
   departamento: {
     id: number;
     codigo: string;
@@ -176,11 +191,44 @@ export const terminalesApi = {
     nombre?: string;
     departamentoId: number;
     departamentosIds?: number[];
+    serieConsecutivo?: string;
   }): Promise<{ terminal: TerminalPublicInfo; credencial: string }> => {
     const res = await httpClient.post<
       ApiResponse<{ terminal: TerminalPublicInfo; credencial: string }>
     >('/terminales', data);
     if (!res.data) throw new Error('Respuesta inválida al crear terminal');
+    return res.data;
+  },
+
+  /**
+   * Lista las series lógicas de consecutivo disponibles (SUPER_ADMIN).
+   */
+  getSeries: async (): Promise<ConsecutivoSerieItem[]> => {
+    const res = await httpClient.get<ApiResponse<ConsecutivoSerieItem[]>>('/terminales/series');
+    return res.data || [];
+  },
+
+  /**
+   * Crea o actualiza una serie lógica de consecutivo (SUPER_ADMIN).
+   */
+  crearSerie: async (data: { codigo: string; nombre: string }): Promise<ConsecutivoSerieItem> => {
+    const res = await httpClient.post<ApiResponse<ConsecutivoSerieItem>>('/terminales/series', data);
+    if (!res.data) throw new Error('Respuesta inválida al guardar la serie de consecutivo');
+    return res.data;
+  },
+
+  /**
+   * Asigna o actualiza explícitamente la serie lógica de consecutivo de una terminal (SUPER_ADMIN).
+   */
+  actualizarSerieTerminal: async (
+    terminalId: number,
+    data: { serieConsecutivo: string; motivo?: string },
+  ): Promise<TerminalGestionItem> => {
+    const res = await httpClient.patch<ApiResponse<TerminalGestionItem>>(
+      `/terminales/${terminalId}/serie`,
+      data,
+    );
+    if (!res.data) throw new Error('Respuesta inválida al asignar serie a la terminal');
     return res.data;
   },
 

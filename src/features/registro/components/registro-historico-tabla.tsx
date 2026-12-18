@@ -6,6 +6,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { TableRowsSkeleton } from '@/components/ui/skeleton';
 import { HighlightText } from '@/features/inspecciones/components/highlight-text';
 import { DefectoClasificacionIndicator } from '@/features/defectos/components/defecto-clasificacion-indicator';
+import { useAuthSession } from '@/providers/auth-provider';
+import {
+  esRolSuperAdmin,
+  obtenerRefFilaInspeccion,
+} from '@/features/inspecciones/utils/consecutivo-display.utils';
 import type { InspeccionFilaResponse } from '../types/registro.types';
 
 export interface RegistroHistoricoTablaProps {
@@ -131,6 +136,9 @@ export function RegistroHistoricoTabla({
   onCargarMas,
   onVerDetalle,
 }: RegistroHistoricoTablaProps): ReactNode {
+  const { user } = useAuthSession();
+  const esSuperAdmin = esRolSuperAdmin(user);
+
   const formatearFecha = (fechaIso: string, procedencia?: 'WEB' | 'LEGACY') => {
     try {
       const d = new Date(fechaIso);
@@ -158,7 +166,7 @@ export function RegistroHistoricoTabla({
               </tr>
             )}
             <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wider font-semibold text-2xs select-none">
-              <th className="py-2 px-1 w-[34px] text-center whitespace-nowrap">No</th>
+              <th className={`py-2 px-1 ${esSuperAdmin ? 'w-[54px]' : 'w-[34px]'} text-center whitespace-nowrap`}>No</th>
               <th className="py-2 px-1 xl:px-1.5 w-[8%] truncate whitespace-nowrap">Depto</th>
               <th className="py-2 px-1 xl:px-1.5 w-[8%] text-center whitespace-nowrap">Fecha</th>
               <th className="py-2 px-1 xl:px-1.5 w-[5.5%] text-center whitespace-nowrap truncate">Lista</th>
@@ -242,7 +250,7 @@ export function RegistroHistoricoTabla({
 
           {/* Fila 2: Títulos de Columnas Proporcionales y Equilibradas para que NUNCA se empalmen */}
           <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wider font-semibold text-2xs select-none">
-            <th className="py-2 px-1 w-[34px] text-center whitespace-nowrap">No</th>
+            <th className={`py-2 px-1 ${esSuperAdmin ? 'w-[54px]' : 'w-[34px]'} text-center whitespace-nowrap`}>No</th>
             <th className="py-2 px-1 xl:px-1.5 w-[8%] truncate whitespace-nowrap">Depto</th>
             <th className="py-2 px-1 xl:px-1.5 w-[8%] text-center whitespace-nowrap">Fecha</th>
             <th className="py-2 px-1 xl:px-1.5 w-[5.5%] text-center whitespace-nowrap truncate">Lista</th>
@@ -277,15 +285,25 @@ export function RegistroHistoricoTabla({
                 )
                   .trim()
                   .toUpperCase()}`;
+              const rowKey = obtenerRefFilaInspeccion(row);
 
               return (
                 <tr
-                  key={row.id}
+                  key={rowKey}
                   className="transition-colors duration-200 hover:bg-app-surface-muted/50"
                 >
-                  {/* No: Contador dinámico en base a la lista mostrada */}
+                  {/* No: Contador dinámico igual que antes; SUPER_ADMIN ve el ID real de BD como subetiqueta */}
                   <td className="py-2 px-1 text-center font-mono font-semibold text-slate-500 whitespace-nowrap">
-                    {idx + 1}
+                    {esSuperAdmin && row.id !== undefined ? (
+                      <div className="flex flex-col items-center justify-center leading-tight">
+                        <span>{idx + 1}</span>
+                        <span className="text-[9px] font-normal text-slate-400 leading-none mt-0.5">
+                          ID {row.id}
+                        </span>
+                      </div>
+                    ) : (
+                      idx + 1
+                    )}
                   </td>
 
                   {/* Depto: Departamento al que pertenece el defecto */}

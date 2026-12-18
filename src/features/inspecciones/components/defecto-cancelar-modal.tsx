@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import type { InspeccionFilaResponse } from '../types/inspecciones.types';
 import { inspeccionesApi } from '../api/inspecciones-api';
+import { obtenerRefFilaInspeccion } from '../utils/consecutivo-display.utils';
 
 export interface DefectoCancelarModalProps {
   isOpen: boolean;
@@ -50,7 +51,7 @@ export function DefectoCancelarModal({
     try {
       setIsSubmitting(true);
       setError(null);
-      await inspeccionesApi.cancelarDetalleInspeccion(item.id, {
+      await inspeccionesApi.cancelarDetalleInspeccion(obtenerRefFilaInspeccion(item), {
         codigoConfirmacion: codigoIngresado.trim(),
       });
       toast.success(

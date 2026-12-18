@@ -16,6 +16,10 @@ import type { Departamento } from '@/features/departamentos/types/departamentos.
 import type { LineaOperativa, ProduccionLote, LoteCoincidenciaResumen } from '../types/inspecciones.types';
 import type { Defecto, LineaExclusivaDefecto } from '@/features/defectos/types/defectos.types';
 import {
+  esLineaCodigoAccesorios,
+  resolverUnidadMedida,
+} from '@/shared/utils/unidad-medida.utils';
+import {
   esDefectoCompatibleConLinea,
   mensajeIncompatibilidadLinea,
 } from '@/features/defectos/utils/linea-exclusiva.utils';
@@ -100,7 +104,7 @@ export interface DefectoItemCapturado {
 export interface DefectoModalCapturaProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (nuevosDetallesIds?: number[]) => void;
+  onSuccess: (nuevosDetallesIds?: Array<string | number>) => void;
   departamentoAuditor: Departamento | null;
   etapasTerminalIds?: number[];
   terminalNombre?: string;
@@ -115,6 +119,7 @@ export function DefectoModalCaptura({
   departamentoAuditor,
   etapasTerminalIds,
   terminalNombre,
+  lineas = [],
   departamentos = [],
 }: DefectoModalCapturaProps) {
   const { user, isOfflineMode } = useAuthSession();
@@ -123,12 +128,59 @@ export function DefectoModalCaptura({
   const hoy = new Date();
   const fechaTexto = `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`;
 
-  // Cantidad de líneas operativas en el departamento auditor (MONTADO cuenta con 2 líneas: L1 y L2)
-  const totalLineasDepto = Math.max(
-    1,
-    departamentoAuditor?.numeroLineas ?? (departamentoAuditor?.codigo === 'MONTADO' ? 2 : 1)
+  // Departamentos asignados a esta estación (ej. CINTOS + CHAMARRA en PC compartida)
+  const departamentosTerminal =
+    etapasTerminalIds && etapasTerminalIds.length > 0
+      ? etapasTerminalIds
+          .map((id) => departamentos.find((d) => d.id === id))
+          .filter((d): d is Departamento => Boolean(d))
+      : departamentoAuditor
+        ? [departamentoAuditor]
+        : [];
+
+  // Resolver línea de negocio (BOTA vs ACCESORIOS) y unidad de medida (PARES vs PIEZAS)
+  const deptoReferenciaLinea = departamentoAuditor ?? departamentosTerminal[0] ?? null;
+  const lineaAsociadaId = deptoReferenciaLinea?.lineasAsociadas?.[0]?.lineaId ?? null;
+  const lineaAsociadaCodigo = deptoReferenciaLinea?.lineasAsociadas?.[0]?.linea?.codigo ?? null;
+  const lineaNegocioActiva =
+    (lineaAsociadaId ? lineas.find((l) => l.id === lineaAsociadaId) : undefined) ??
+    (lineaAsociadaCodigo
+      ? lineas.find((l) => l.codigo.toUpperCase() === lineaAsociadaCodigo.toUpperCase())
+      : undefined) ??
+    null;
+  const esAccesorios = esLineaCodigoAccesorios(
+    lineaNegocioActiva?.codigo ?? lineaAsociadaCodigo,
   );
-  const tieneMultiplesLineas = totalLineasDepto > 1;
+  const unidadMedida = resolverUnidadMedida({
+    unidadMedida: lineaNegocioActiva?.unidadMedida,
+    lineaCodigo: lineaNegocioActiva?.codigo ?? lineaAsociadaCodigo,
+  });
+
+  // Selector de producto activo cuando una PC de ACCESORIOS tiene 2+ productos asignados
+  const [productoSeleccionadoId, setProductoSeleccionadoId] = useState<number | null>(
+    departamentoAuditor?.id ?? null,
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      setProductoSeleccionadoId(departamentoAuditor?.id ?? departamentosTerminal[0]?.id ?? null);
+    }
+  }, [isOpen, departamentoAuditor?.id]);
+
+  const departamentoAuditorEfectivo =
+    (esAccesorios && productoSeleccionadoId
+      ? departamentos.find((d) => d.id === productoSeleccionadoId)
+      : null) ?? departamentoAuditor;
+
+  // Cantidad de líneas operativas en el departamento auditor (en ACCESORIOS siempre es 1 sin sublíneas)
+  const totalLineasDepto = esAccesorios
+    ? 1
+    : Math.max(
+        1,
+        departamentoAuditorEfectivo?.numeroLineas ??
+          (departamentoAuditorEfectivo?.codigo === 'MONTADO' ? 2 : 1),
+      );
+  const tieneMultiplesLineas = !esAccesorios && totalLineasDepto > 1;
 
   // LADO IZQUIERDO: Consulta de Lote y datos de producción
   const [loteInput, setLoteInput] = useState('');
@@ -178,18 +230,21 @@ export function DefectoModalCaptura({
     let cancelado = false;
     const cargarCatalogo = async () => {
       setAvisoCatalogoOffline(null);
-      const etapaTargetId = departamentoAuditor?.id;
+      const etapaTargetId = departamentoAuditorEfectivo?.id;
       const etapasEfectivasIds =
-        etapasTerminalIds && etapasTerminalIds.length > 0
-          ? etapasTerminalIds
-          : etapaTargetId
+        esAccesorios && etapaTargetId
           ? [etapaTargetId]
-          : undefined;
+          : etapasTerminalIds && etapasTerminalIds.length > 0
+            ? etapasTerminalIds
+            : etapaTargetId
+              ? [etapaTargetId]
+              : undefined;
 
       const cargarDesdeLocal = async () => {
         const resLocal = await catalogoOfflineService.consultarDefectosLocales({
           etapaId: etapaTargetId,
           etapasIds: etapasEfectivasIds,
+          lineaId: lineaNegocioActiva?.id,
           activo: true,
           limit: 1000,
         });
@@ -231,7 +286,14 @@ export function DefectoModalCaptura({
     return () => {
       cancelado = true;
     };
-  }, [isOpen, departamentoAuditor, etapasTerminalIds, isOfflineMode]);
+  }, [
+    isOpen,
+    departamentoAuditorEfectivo?.id,
+    etapasTerminalIds,
+    esAccesorios,
+    lineaNegocioActiva?.id,
+    isOfflineMode,
+  ]);
 
   // Limpiar campos cada vez que se abre el modal
   useEffect(() => {
@@ -407,7 +469,11 @@ export function DefectoModalCaptura({
         return;
       }
 
-      const lote = await inspeccionesApi.getLoteByCodigo(cod, listaOverride);
+      const lote = await inspeccionesApi.getLoteByCodigo(
+        cod,
+        listaOverride,
+        lineaNegocioActiva?.id,
+      );
       if (loteActivo && (loteActivo.lote !== lote.lote || loteActivo.lista !== lote.lista)) {
         setDefectosCapturados([]);
       }
@@ -545,7 +611,7 @@ export function DefectoModalCaptura({
 
       // Online: consultar ambigüedad del lote sin lista para recuperar todas las opciones
       try {
-        await inspeccionesApi.getLoteByCodigo(loteNumero);
+        await inspeccionesApi.getLoteByCodigo(loteNumero, undefined, lineaNegocioActiva?.id);
       } catch (err: any) {
         if (err instanceof ApiError && err.statusCode === 409) {
           const bodyErrors = err.body?.errors as {
@@ -880,9 +946,11 @@ export function DefectoModalCaptura({
       lote: loteActivo.lote,
       lista: loteActivo.lista,
       loteId: loteActivo.id,
-      lineaId: null,
-      lineaTexto: sublineaEfectiva,
-      horma: loteActivo.horma,
+      modeloTexto: null,
+      departamentoAuditoriaId: esAccesorios ? (departamentoAuditorEfectivo?.id ?? null) : null,
+      lineaId: lineaNegocioActiva?.id ?? null,
+      lineaTexto: esAccesorios ? null : sublineaEfectiva,
+      horma: loteActivo.horma ?? null,
       detalles: defectosCapturados.map((d) => ({
         defectoId: d.defectoId,
         defectoClave: d.clave,
@@ -946,12 +1014,16 @@ export function DefectoModalCaptura({
       // Captura confirmada: la siguiente inspección usará una clave nueva
       claveIdempotenciaRef.current = nuevaClaveIdempotencia();
 
-      const nuevosIds: number[] = Array.isArray(res?.detalles)
-        ? res.detalles.map((d: any) => d.id)
+      const nuevosRefs: Array<string | number> = Array.isArray(res?.detalles)
+        ? res.detalles
+            .map((d: any) => d.ref ?? d.id)
+            .filter((v: any) => v !== undefined && v !== null)
         : [];
 
       toast.success(
-        `Se registraron ${defectosCapturados.length} defectos del lote ${loteActivo.lote} exitosamente.`,
+        loteActivo
+          ? `Se registraron ${defectosCapturados.length} defectos del lote ${loteActivo.lote} exitosamente.`
+          : `Se registraron ${defectosCapturados.length} defectos de ${departamentoAuditorEfectivo?.nombre ?? 'ACCESORIOS'} exitosamente.`,
         { title: 'Inspección Guardada' },
       );
 
@@ -959,7 +1031,7 @@ export function DefectoModalCaptura({
       setLoteInput('');
       setLoteActivo(null);
       setDefectosCapturados([]);
-      onSuccess(nuevosIds);
+      onSuccess(nuevosRefs);
       onClose();
     } catch (err: any) {
       // Si el fallo es de red o un error 5xx del servidor, encolar en IndexedDB sin perder el trabajo del inspector
@@ -1039,6 +1111,40 @@ export function DefectoModalCaptura({
                   </span>
                 </div>
 
+                {/* Selector de producto para terminales compartidas de ACCESORIOS */}
+                {esAccesorios && departamentosTerminal.length > 1 && (
+                  <div className="space-y-1.5 shrink-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-text-secondary block">
+                      Producto a inspeccionar
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {departamentosTerminal.map((dep) => {
+                        const seleccionado = departamentoAuditorEfectivo?.id === dep.id;
+                        return (
+                          <button
+                            key={dep.id}
+                            type="button"
+                            disabled={guardando}
+                            onClick={() => {
+                              setProductoSeleccionadoId(dep.id);
+                              setClaveDefecto('');
+                              setDefectoSeleccionado(null);
+                              setErrorDefecto(null);
+                            }}
+                            className={`h-10 rounded-xl border text-xs font-black uppercase tracking-wide transition-all cursor-pointer ${
+                              seleccionado
+                                ? 'border-brand-primary bg-brand-primary text-white shadow-xs'
+                                : 'border-border bg-app-surface text-text-primary hover:bg-app-surface-muted'
+                            }`}
+                          >
+                            {dep.nombre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* LOTE + SELECTOR DE LÍNEA */}
                 <CapturaLoteSelector
                   loteInput={loteInput}
@@ -1059,11 +1165,12 @@ export function DefectoModalCaptura({
                   onLimpiarLote={handleLimpiarLote}
                 />
 
-                {/* FICHA TÉCNICA DEL LOTE: LOTE | LISTA | MODELO | PARES | HORMA | CLIENTE */}
+                {/* FICHA TÉCNICA DEL LOTE: LOTE | LISTA | MODELO | PARES/PIEZAS | HORMA | CLIENTE */}
                 <CapturaLoteFicha
                   lote={loteActivo}
                   error={errorLote}
                   cargando={cargandoLote}
+                  unidadMedida={unidadMedida}
                   tieneListasMultiples={lotesCoincidentes.length > 1}
                   onSeleccionarLista={() => setModalSeleccionListaAbierto(true)}
                   onCambiarLista={handleAbrirCambiarLista}
@@ -1092,9 +1199,14 @@ export function DefectoModalCaptura({
 
               {/* Formulario de Captura de Defecto */}
               <CapturaDefectoForm
-                loteActivo={!!loteActivo}
-                departamentoAuditorId={departamentoAuditor?.id}
-                departamentosTerminalIds={etapasTerminalIds}
+                loteActivo={Boolean(loteActivo)}
+                unidadMedida={unidadMedida}
+                departamentoAuditorId={departamentoAuditorEfectivo?.id}
+                departamentosTerminalIds={
+                  esAccesorios && departamentoAuditorEfectivo
+                    ? [departamentoAuditorEfectivo.id]
+                    : etapasTerminalIds
+                }
                 lineaActiva={tieneMultiplesLineas ? lineaCodigo : null}
                 claveDefecto={claveDefecto}
                 setClaveDefecto={setClaveDefecto}
@@ -1127,7 +1239,8 @@ export function DefectoModalCaptura({
               <CapturaDefectosTabla
                 defectosCapturados={defectosCapturados}
                 totalParesFalla={totalParesFalla}
-                departamentoAuditorId={departamentoAuditor?.id}
+                unidadMedida={unidadMedida}
+                departamentoAuditorId={departamentoAuditorEfectivo?.id}
                 departamentosTerminalIds={etapasTerminalIds}
                 terminalNombre={estacionVisibleTexto}
                 catalogoDefectos={catalogoDefectos}
@@ -1151,7 +1264,9 @@ export function DefectoModalCaptura({
         {/* FOOTER DEL MODAL */}
         <ModalFooter className="flex items-center justify-between px-6 py-4 bg-app-surface-muted/60 border-t border-border-subtle">
           <span className="text-xs font-semibold text-text-secondary">
-            {loteActivo ? `` : 'Ingrese un lote de producción para habilitar el registro'}
+            {loteActivo
+              ? ''
+              : 'Ingrese un lote de producción para habilitar el registro'}
           </span>
 
           <div className="flex items-center gap-6">

@@ -173,7 +173,7 @@ export function InspeccionesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
   const [mostrandoDatosLocales, setMostrandoDatosLocales] = useState(false);
-  const [destacadosIds, setDestacadosIds] = useState<number[]>([]);
+  const [destacadosIds, setDestacadosIds] = useState<Array<string | number>>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(1);
   const [cargandoMas, setCargandoMas] = useState(false);

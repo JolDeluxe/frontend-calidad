@@ -30,6 +30,11 @@ import {
 } from '../utils/filtros-registro';
 import { InspeccionDetalleModal } from '@/features/inspecciones/components/inspeccion-detalle-modal';
 import { inspeccionesApi } from '@/features/inspecciones/api/inspecciones-api';
+import type { LineaOperativa } from '@/features/inspecciones/types/inspecciones.types';
+import {
+  obtenerEtiquetasUnidad,
+  resolverUnidadMedida,
+} from '@/shared/utils/unidad-medida.utils';
 import { useAuthSession } from '@/providers/auth-provider';
 import { usePermissions } from '@/shared/hooks/use-permissions';
 import { toast } from '@/components/ui/toast';
@@ -91,6 +96,7 @@ export function RegistroPage() {
 
   // Catálogos dinámicos
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
+  const [lineasNegocio, setLineasNegocio] = useState<LineaOperativa[]>([]);
   const [terminalesMultiDepto, setTerminalesMultiDepto] = useState<TerminalMultidepartamentoItem[]>([]);
   const [inspectores, setInspectores] = useState<InspectorActivoItem[]>([]);
 
@@ -149,6 +155,15 @@ export function RegistroPage() {
         console.error('Error cargando departamentos en registro', err);
       });
 
+    inspeccionesApi
+      .getLineas()
+      .then((res) => {
+        if (!cancelado) setLineasNegocio(res);
+      })
+      .catch((err) => {
+        console.error('Error cargando líneas de negocio en registro', err);
+      });
+
     if (puedeCambiarDepto) {
       inspeccionesApi
         .getTerminalesMultidepartamento()
@@ -198,6 +213,7 @@ export function RegistroPage() {
     [
       filtrosUrl.departamentoId,
       departamentosIdsKey,
+      filtrosUrl.lineaId,
       filtrosUrl.lineaTexto,
       filtrosUrl.inspectorId,
       filtrosUrl.busqueda,
@@ -627,6 +643,14 @@ export function RegistroPage() {
     }
   };
 
+  const lineaActivaRegistro = lineasNegocio.find((l) => l.id === filtros.lineaId) ?? null;
+  const etiquetasUnidadRegistro = obtenerEtiquetasUnidad(
+    resolverUnidadMedida({
+      unidadMedida: lineaActivaRegistro?.unidadMedida,
+      lineaCodigo: lineaActivaRegistro?.codigo,
+    }),
+  );
+
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-3">
       {/* Encabezado Principal: Título del módulo de Registro, contador y período activo */}
@@ -635,11 +659,59 @@ export function RegistroPage() {
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
             REGISTRO HISTÓRICO DE DEFECTOS
           </h1>
+          {lineasNegocio.length > 1 && (
+            <div
+              className="inline-flex items-center rounded-lg bg-slate-100 p-0.5"
+              role="group"
+              aria-label="Filtrar por línea de negocio"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  aplicarNuevosFiltros((prev) => ({
+                    ...prev,
+                    lineaId: undefined,
+                    departamentoId: undefined,
+                    departamentosIds: undefined,
+                  }))
+                }
+                className={`px-2.5 py-1 text-[11px] font-bold uppercase rounded-md transition-colors cursor-pointer ${
+                  !filtros.lineaId
+                    ? 'bg-white text-marca-primario shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Todas
+              </button>
+              {lineasNegocio.map((lin) => (
+                <button
+                  key={lin.id}
+                  type="button"
+                  onClick={() =>
+                    aplicarNuevosFiltros((prev) => ({
+                      ...prev,
+                      lineaId: lin.id,
+                      departamentoId: undefined,
+                      departamentosIds: undefined,
+                    }))
+                  }
+                  className={`px-2.5 py-1 text-[11px] font-bold uppercase rounded-md transition-colors cursor-pointer ${
+                    filtros.lineaId === lin.id
+                      ? 'bg-white text-marca-primario shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lin.nombre}
+                </button>
+              ))}
+            </div>
+          )}
           <span
             className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-marca-primario/10 text-marca-primario"
-            title="Total de registros y pares defectuosos que cumplen con los filtros"
+            title={`Total de registros y ${etiquetasUnidadRegistro.plural} con defecto que cumplen con los filtros`}
           >
-            {totalItems.toLocaleString('es-MX')} registros · {totalPares.toLocaleString('es-MX')} prs
+            {totalItems.toLocaleString('es-MX')} registros · {totalPares.toLocaleString('es-MX')}{' '}
+            {etiquetasUnidadRegistro.corta}
           </span>
         </div>
 
