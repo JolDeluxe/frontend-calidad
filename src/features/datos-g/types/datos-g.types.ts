@@ -320,6 +320,7 @@ export interface ConfiguracionReporteResponse {
 }
 
 export interface GuardarConfiguracionVigenciaPayload {
+  lineaId?: number;
   anioIsoVigencia: number;
   semanaIsoVigencia: number;
   permitirCorreccionHistorica?: boolean;

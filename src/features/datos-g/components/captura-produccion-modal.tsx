@@ -5,6 +5,10 @@ import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/http-client';
 import { kpisApi } from '@/features/kpis/api/kpis-api';
+import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
 import { datosGApi } from '../api/datos-g-api';
 import type {
   CapacidadesDatosG,
@@ -21,6 +25,8 @@ interface CapturaProduccionModalProps {
   aniosDisponibles?: number[];
   ultimaConcluida?: SemanaResumenInfo;
   lineaId?: number;
+  esAccesorios?: boolean;
+  unidadMedida?: UnidadMedidaLinea;
   capacidades: CapacidadesDatosG;
   onSaved: () => void;
 }
@@ -33,9 +39,12 @@ export function CapturaProduccionModal({
   aniosDisponibles,
   ultimaConcluida,
   lineaId,
+  esAccesorios = false,
+  unidadMedida = 'PARES',
   capacidades,
   onSaved,
 }: CapturaProduccionModalProps) {
+  const etiquetasUnidad = obtenerEtiquetasUnidad(unidadMedida);
   const [anioSel, setAnioSel] = useState(anioIso);
   const [semanaSel, setSemanaSel] = useState(semanaIso);
   const [tabActiva, setTabActiva] = useState<'departamentos' | 'calidad-total'>('departamentos');
@@ -353,41 +362,43 @@ export function CapturaProduccionModal({
           )}
         </div>
 
-        {/* Pestañas: Producción por Depto vs Calidad Total */}
-        <div
-          role="tablist"
-          aria-label="Tipo de captura semanal"
-          className="inline-flex w-full rounded-xl border border-slate-200 bg-slate-100/80 p-1 gap-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tabActiva === 'departamentos'}
-            onClick={() => setTabActiva('departamentos')}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-              tabActiva === 'departamentos'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+        {/* Pestañas: Producción por Depto vs Calidad Total (CSC exclusivo de BOTA) */}
+        {!esAccesorios && (
+          <div
+            role="tablist"
+            aria-label="Tipo de captura semanal"
+            className="inline-flex w-full rounded-xl border border-slate-200 bg-slate-100/80 p-1 gap-1"
           >
-            Producción por Departamento
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tabActiva === 'calidad-total'}
-            onClick={() => setTabActiva('calidad-total')}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-              tabActiva === 'calidad-total'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Calidad Total
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tabActiva === 'departamentos'}
+              onClick={() => setTabActiva('departamentos')}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                tabActiva === 'departamentos'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Producción por Departamento
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tabActiva === 'calidad-total'}
+              onClick={() => setTabActiva('calidad-total')}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                tabActiva === 'calidad-total'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Calidad Total
+            </button>
+          </div>
+        )}
 
-        {tabActiva === 'calidad-total' ? (
+        {!esAccesorios && tabActiva === 'calidad-total' ? (
           <div className="space-y-4">
             {errorCsc && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
@@ -481,10 +492,10 @@ export function CapturaProduccionModal({
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-app-surface-muted/60 border-b border-border text-xs uppercase text-text-secondary font-semibold">
-                    <th className="py-2.5 px-4">Departamento</th>
-                    <th className="py-2.5 px-4 text-right">Defectos</th>
-                    <th className="py-2.5 px-4 text-right w-40">Producción</th>
-                    <th className="py-2.5 px-4 text-right w-40">Devoluciones</th>
+                    <th className="py-2.5 px-4">{esAccesorios ? 'Producto' : 'Departamento'}</th>
+                    <th className="py-2.5 px-4 text-right">Defectos ({etiquetasUnidad.corta})</th>
+                    <th className="py-2.5 px-4 text-right w-40">Producción ({etiquetasUnidad.corta})</th>
+                    <th className="py-2.5 px-4 text-right w-40">Devoluciones ({etiquetasUnidad.corta})</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">

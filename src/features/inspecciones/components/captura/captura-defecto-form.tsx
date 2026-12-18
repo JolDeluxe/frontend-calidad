@@ -7,9 +7,14 @@ import { Spinner } from '@/components/ui/spinner';
 import type { Defecto } from '@/features/defectos/types/defectos.types';
 import { DefectoLineaExclusivaBadge } from '@/features/defectos/components/defecto-linea-exclusiva-badge';
 import { esDefectoCompatibleConLinea } from '@/features/defectos/utils/linea-exclusiva.utils';
+import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
 
 export interface CapturaDefectoFormProps {
   loteActivo: boolean;
+  unidadMedida?: UnidadMedidaLinea;
   departamentoAuditorId?: number;
   departamentosTerminalIds?: number[];
   lineaActiva?: string | null;
@@ -40,6 +45,7 @@ export interface CapturaDefectoFormProps {
 
 export function CapturaDefectoForm({
   loteActivo,
+  unidadMedida = 'PARES',
   departamentoAuditorId,
   departamentosTerminalIds,
   lineaActiva,
@@ -318,7 +324,7 @@ export function CapturaDefectoForm({
         {/* 3. PARES CON BOTONES TOUCH PROMINENTES [-] [número] [+] */}
         <div className="shrink-0">
           <Label className="block text-xs font-bold uppercase mb-1.5 text-text-secondary truncate">
-            Pares *
+            {obtenerEtiquetasUnidad(unidadMedida).titulo} *
           </Label>
           <div className="flex items-center h-10 xl:h-12 border border-border rounded-xl bg-app-surface shadow-xs p-1 gap-0.5 xl:gap-1">
             <button

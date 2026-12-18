@@ -18,6 +18,10 @@ import type {
   KpisReporteResponse,
   PeriodoKpis,
 } from '../types/kpis.types';
+import {
+  esLineaCodigoAccesorios,
+  obtenerEtiquetasUnidad,
+} from '@/shared/utils/unidad-medida.utils';
 
 const MESES_NOMBRE = [
   'Enero',
@@ -91,6 +95,7 @@ export function KpisPage() {
   const rawPeriodo = searchParams.get('periodo');
   const periodoParam: PeriodoKpis =
     rawPeriodo === 'mes' || rawPeriodo === 'rango' ? rawPeriodo : 'semana';
+  const lineaIdParam = Number(searchParams.get('lineaId')) || undefined;
   const anioParam = Number(searchParams.get('anio')) || undefined;
   const semanaParam = Number(searchParams.get('semana')) || undefined;
   const mesParam = Number(searchParams.get('mes')) || undefined;
@@ -121,6 +126,7 @@ export function KpisPage() {
       setErrorMsg(null);
       const res = await kpisApi.getSemana({
         periodo: periodoParam,
+        lineaId: lineaIdParam,
         anioIso: periodoParam === 'semana' ? anioParam : undefined,
         semanaIso: periodoParam === 'semana' ? semanaParam : undefined,
         anio: periodoParam === 'mes' ? anioParam : undefined,
@@ -135,7 +141,7 @@ export function KpisPage() {
     } finally {
       setLoading(false);
     }
-  }, [periodoParam, anioParam, semanaParam, mesParam, desdeParam, hastaParam]);
+  }, [periodoParam, lineaIdParam, anioParam, semanaParam, mesParam, desdeParam, hastaParam]);
 
   useEffect(() => {
     if (!juntaParam) void cargar();
@@ -169,6 +175,7 @@ export function KpisPage() {
 
   const updateParams = (updates: {
     periodo?: PeriodoKpis;
+    lineaId?: number;
     anio?: number;
     semana?: number;
     mes?: number;
@@ -180,6 +187,9 @@ export function KpisPage() {
     const next = new URLSearchParams(searchParams);
     next.delete('print');
     next.delete('ficha');
+    if (updates.lineaId !== undefined) {
+      next.set('lineaId', String(updates.lineaId));
+    }
     if (updates.periodo !== undefined) {
       if (updates.periodo === 'semana') {
         next.delete('periodo');
@@ -300,11 +310,16 @@ export function KpisPage() {
   };
 
   const deptoActivo = deptoParam || 'TODOS';
+  const unidadMedida = data?.linea?.unidadMedida ?? 'PARES';
+  const esAccesorios = esLineaCodigoAccesorios(data?.linea?.codigo);
+  const etiquetasUnidad = obtenerEtiquetasUnidad(unidadMedida);
+  const lineasNegocio = data?.lineasNegocioDisponibles ?? [];
+  const lineaActivaId = data?.linea?.id ?? lineaIdParam;
 
-  // Limpiar snapshot de análisis cuando cambie la semana o el departamento
+  // Limpiar snapshot de análisis cuando cambie la línea, el periodo o el departamento
   useEffect(() => {
     setAnalisisData(null);
-  }, [anioParam, semanaParam, deptoActivo]);
+  }, [lineaIdParam, periodoParam, anioParam, semanaParam, mesParam, desdeParam, hastaParam, deptoActivo]);
 
   const fichasVisibles = useMemo(() => {
     if (!data) return [];
@@ -353,11 +368,13 @@ export function KpisPage() {
         titulo: 'GRÁFICO DE CONTROL % SEMANAL',
         tipo: 'planta',
       });
-      lista.push({
-        id: 'general:csc',
-        titulo: 'GRÁFICO DE CONTROL % DE CALIDAD CSC',
-        tipo: 'csc',
-      });
+      if (!esAccesorios) {
+        lista.push({
+          id: 'general:csc',
+          titulo: 'GRÁFICO DE CONTROL % DE CALIDAD CSC',
+          tipo: 'csc',
+        });
+      }
       for (const f of data.fichas) {
         lista.push({
           id: `${f.fichaId}:hoja1`,
@@ -419,9 +436,11 @@ export function KpisPage() {
     >
       {/* Encabezado Principal (estilo Registro) */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border/80 print:hidden">
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-          INDICADORES DE CALIDAD
-        </h1>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
+            INDICADORES DE CALIDAD
+          </h1>
+        </div>
 
         {data && (
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
@@ -432,6 +451,36 @@ export function KpisPage() {
           </div>
         )}
       </div>
+
+      {/* Selector de línea de negocio (BOTA | ACCESORIOS) debajo del título y antes de filtros de fecha */}
+      {lineasNegocio.length > 1 && (
+        <div className="flex items-center print:hidden">
+          <div
+            className="inline-flex items-center rounded-lg bg-slate-100 p-1 border border-slate-200/80"
+            role="group"
+            aria-label="Línea de negocio"
+          >
+            {lineasNegocio.map((lin) => {
+              const activa = lineaActivaId === lin.id;
+              return (
+                <button
+                  key={lin.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => updateParams({ lineaId: lin.id, depto: 'TODOS' })}
+                  className={`px-4 py-1.5 text-xs font-bold uppercase rounded-md transition-colors cursor-pointer ${
+                    activa
+                      ? 'bg-white text-marca-primario shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lin.nombre}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Barra de filtros y acciones */}
       <div className="bg-white rounded-xl border border-border p-3 shadow-xs flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap print:hidden">
@@ -815,6 +864,7 @@ export function KpisPage() {
                       analisisData={analisisData}
                       fichas={data.fichas}
                       periodoLabel={periodoLabelCorto}
+                      unidadMedida={unidadMedida}
                       esUltima={esUltima}
                     />
                   </div>
@@ -827,6 +877,8 @@ export function KpisPage() {
         ) : vistaActiva === 'analisis' ? (
           <KpiAnalisisCruzadoSection
             periodo={periodoParam}
+            lineaId={lineaActivaId}
+            unidadMedida={unidadMedida}
             anioIso={data.semana.anioIso}
             semanaIso={data.semana.semanaIso}
             anio={periodoParam === 'mes' ? anioMesActual : undefined}
@@ -857,7 +909,7 @@ export function KpisPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="bg-white rounded-xl border border-border p-4">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          Defectos Totales Planta
+                          Defectos Totales {esAccesorios ? 'Accesorios' : 'Planta'} ({etiquetasUnidad.corta})
                         </span>
                         <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
                           {data.resumenPlanta.defectosTotales.toLocaleString('es-MX')}
@@ -865,7 +917,7 @@ export function KpisPage() {
                       </div>
                       <div className="bg-white rounded-xl border border-border p-4">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          Producción Total
+                          Producción Total ({etiquetasUnidad.corta})
                         </span>
                         <p className="text-2xl font-black font-codigo text-slate-900 mt-1">
                           {data.resumenPlanta.produccionTotal.toLocaleString('es-MX')}
@@ -923,13 +975,15 @@ export function KpisPage() {
                       anioIso={data.semana.anioIso}
                     />
 
-                    <KpiCalidadTotalPlantaCard
-                      tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
-                      tendenciaCsc={data.tendenciaCsc}
-                      metaGeneralPct={data.resumenPlanta.metaGeneralPct}
-                      semanaIso={data.semana.semanaIso}
-                      anioIso={data.semana.anioIso}
-                    />
+                    {!esAccesorios && (
+                      <KpiCalidadTotalPlantaCard
+                        tendenciaGeneralPlanta={data.tendenciaGeneralPlanta}
+                        tendenciaCsc={data.tendenciaCsc}
+                        metaGeneralPct={data.resumenPlanta.metaGeneralPct}
+                        semanaIso={data.semana.semanaIso}
+                        anioIso={data.semana.anioIso}
+                      />
+                    )}
                   </div>
                 );
               })()}
@@ -1093,6 +1147,7 @@ export function KpisPage() {
                             analisisData={analisisData}
                             fichas={data.fichas}
                             periodoLabel={periodoLabelCorto}
+                            unidadMedida={unidadMedida}
                             esUltima={true}
                           />
                         )}
@@ -1125,6 +1180,7 @@ export function KpisPage() {
         onClose={() => setModalJuntaOpen(false)}
         anioIso={anioActual}
         semanaIso={semanaActual}
+        lineaId={lineaActivaId}
       />
     </section>
   );

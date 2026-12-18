@@ -73,7 +73,16 @@ export interface KpiTopCorteAdornoItem {
 
 export type PeriodoKpis = 'semana' | 'mes' | 'rango';
 
+export interface LineaNegocioKpisInfo {
+  id: number;
+  codigo: string;
+  nombre: string;
+  unidadMedida: 'PARES' | 'PIEZAS';
+}
+
 export interface KpisReporteResponse {
+  linea?: LineaNegocioKpisInfo;
+  lineasNegocioDisponibles?: LineaNegocioKpisInfo[];
   periodo?: PeriodoKpis;
   periodoDetalle?: {
     periodo: PeriodoKpis;
@@ -309,6 +318,7 @@ export interface KpisAnalisisDetalleResponse {
 
 export interface GetAnalisisModelosParams {
   periodo?: PeriodoKpis;
+  lineaId?: number;
   anioIso?: number;
   semanaIso?: number;
   anio?: number;
@@ -322,6 +332,7 @@ export interface GetAnalisisModelosParams {
 
 export interface GetAnalisisModelosDetalleParams {
   periodo?: PeriodoKpis;
+  lineaId?: number;
   anioIso?: number;
   semanaIso?: number;
   anio?: number;

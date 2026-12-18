@@ -116,7 +116,9 @@ export interface ColaInspeccionStore {
   esContingencia: boolean;
   motivoContingencia: string | null;
   payload: {
-    lote: string;
+    lote: string | null;
+    modeloTexto?: string | null;
+    departamentoAuditoriaId?: number | null;
     lineaId: number | null;
     lineaTexto: string | null;
     horma: string | null;

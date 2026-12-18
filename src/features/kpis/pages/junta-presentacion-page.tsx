@@ -28,6 +28,7 @@ export function JuntaPresentacionPage() {
 
   const anioParam = Number(searchParams.get('anio')) || undefined;
   const semanaParam = Number(searchParams.get('semana')) || undefined;
+  const lineaIdParam = Number(searchParams.get('lineaId')) || undefined;
   const acumSemanasParam = searchParams.get('acumSemanas') || '';
   const autoExportParam = searchParams.get('autoExport') || '';
   const autoExportExecutedRef = useRef(false);
@@ -70,8 +71,9 @@ export function JuntaPresentacionPage() {
         kpisApi.getSemana({
           anioIso: anioParam,
           semanaIso: semanaParam,
+          lineaId: lineaIdParam,
         }),
-        datosGApi.getAcumuladoSemanal(anioParam, semanaParam, undefined, acumSemanas),
+        datosGApi.getAcumuladoSemanal(anioParam, semanaParam, lineaIdParam, acumSemanas),
       ]);
       setData(kpiRes);
       setAcumuladoData(acumRes);
@@ -82,7 +84,7 @@ export function JuntaPresentacionPage() {
     } finally {
       setLoading(false);
     }
-  }, [anioParam, semanaParam, acumSemanas, tienePrecarga]);
+  }, [anioParam, semanaParam, lineaIdParam, acumSemanas, tienePrecarga]);
 
   useEffect(() => {
     void cargar();

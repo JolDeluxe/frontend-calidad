@@ -7,6 +7,10 @@ import type {
   PeriodoKpis,
 } from '../../types/kpis.types';
 import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
+import {
   obtenerDefectosPorModelo,
   obtenerModelosPorDefecto,
   obtenerSubfichasLineaDepto,
@@ -19,6 +23,8 @@ import { AnalisisModelosPanel } from './analisis-modelos-panel';
 
 interface KpiAnalisisCruzadoSectionProps {
   periodo?: PeriodoKpis;
+  lineaId?: number;
+  unidadMedida?: UnidadMedidaLinea;
   anioIso: number;
   semanaIso: number;
   anio?: number;
@@ -42,6 +48,8 @@ type EjeDesglose = 'defecto' | 'modelo';
  */
 export function KpiAnalisisCruzadoSection({
   periodo = 'semana',
+  lineaId,
+  unidadMedida = 'PARES',
   anioIso,
   semanaIso,
   anio,
@@ -54,6 +62,7 @@ export function KpiAnalisisCruzadoSection({
   onSeleccionarDepto,
   onAnalisisCargado,
 }: KpiAnalisisCruzadoSectionProps) {
+  const etiquetasUnidad = obtenerEtiquetasUnidad(unidadMedida);
   const [ejeDesglose, setEjeDesglose] = useState<EjeDesglose>('defecto');
   const [lineaSubfiltro, setLineaSubfiltro] = useState<SubfiltroLineaAcabado>('GENERAL');
 
@@ -100,6 +109,7 @@ export function KpiAnalisisCruzadoSection({
         setErrorMsg(null);
         const res = await kpisApi.getAnalisisModelos({
           periodo,
+          lineaId,
           anioIso,
           semanaIso,
           anio,
@@ -135,7 +145,7 @@ export function KpiAnalisisCruzadoSection({
         }
       }
     },
-    [periodo, anioIso, semanaIso, anio, mes, fechaDesde, fechaHasta, ambito, onAnalisisCargado],
+    [periodo, lineaId, anioIso, semanaIso, anio, mes, fechaDesde, fechaHasta, ambito, onAnalisisCargado],
   );
 
   useEffect(() => {
@@ -312,7 +322,9 @@ export function KpiAnalisisCruzadoSection({
                     <span className="font-codigo text-base font-black text-[#1e4f9c] tabular-nums shrink-0">
                       {defectoActivo.paresDefectuosos.toLocaleString('es-MX')}{' '}
                       <span className="text-xs font-semibold text-slate-500">
-                        {defectoActivo.paresDefectuosos === 1 ? 'par' : 'pares'}
+                        {defectoActivo.paresDefectuosos === 1
+                          ? etiquetasUnidad.singular
+                          : etiquetasUnidad.plural}
                       </span>
                     </span>
                   </div>
@@ -337,7 +349,9 @@ export function KpiAnalisisCruzadoSection({
                           <span className="font-codigo tabular-nums font-bold text-slate-900 shrink-0">
                             {m.paresDefectuosos.toLocaleString('es-MX')}{' '}
                             <span className="font-normal text-slate-400">
-                              {m.paresDefectuosos === 1 ? 'par' : 'prs'}
+                              {m.paresDefectuosos === 1
+                                ? etiquetasUnidad.singular
+                                : etiquetasUnidad.corta}
                             </span>
                           </span>
                         </div>
@@ -411,7 +425,9 @@ export function KpiAnalisisCruzadoSection({
                     <span className="font-codigo text-base font-black text-slate-900 tabular-nums shrink-0">
                       {modeloActivo.paresDefectuosos.toLocaleString('es-MX')}{' '}
                       <span className="text-xs font-semibold text-slate-500">
-                        {modeloActivo.paresDefectuosos === 1 ? 'par' : 'pares'}
+                        {modeloActivo.paresDefectuosos === 1
+                          ? etiquetasUnidad.singular
+                          : etiquetasUnidad.plural}
                       </span>
                     </span>
                   </div>
@@ -431,7 +447,9 @@ export function KpiAnalisisCruzadoSection({
                           <span className="font-codigo tabular-nums font-bold text-slate-900 shrink-0">
                             {d.paresDefectuosos.toLocaleString('es-MX')}{' '}
                             <span className="font-normal text-slate-400">
-                              {d.paresDefectuosos === 1 ? 'par' : 'prs'}
+                              {d.paresDefectuosos === 1
+                                ? etiquetasUnidad.singular
+                                : etiquetasUnidad.corta}
                             </span>
                           </span>
                         </div>

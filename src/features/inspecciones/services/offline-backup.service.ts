@@ -22,7 +22,9 @@ export interface RespaldoOfflineItem {
   esContingencia: boolean;
   motivoContingencia: string | null;
   payload: {
-    lote: string;
+    lote: string | null;
+    modeloTexto?: string | null;
+    departamentoAuditoriaId?: number | null;
     lineaId: number | null;
     lineaTexto: string | null;
     horma: string | null;
@@ -147,7 +149,9 @@ class OfflineBackupService {
         esContingencia: item.esContingencia,
         motivoContingencia: item.motivoContingencia ?? null,
         payload: {
-          lote: item.payload.lote,
+          lote: item.payload.lote ?? null,
+          modeloTexto: item.payload.modeloTexto ?? null,
+          departamentoAuditoriaId: item.payload.departamentoAuditoriaId ?? null,
           lineaId: item.payload.lineaId ?? null,
           lineaTexto: item.payload.lineaTexto ?? null,
           horma: item.payload.horma ?? null,
@@ -285,7 +289,7 @@ class OfflineBackupService {
             duplicados++;
             detalles.push({
               idLocalCliente: reg.idLocalCliente,
-              lote: reg.payload.lote,
+              lote: reg.payload.lote || 'SIN LOTE',
               fecha: reg.fechaCapturaDispositivo,
               estadoComparacion: 'DUPLICADO',
               motivo: 'El registro ya existe de forma idéntica en la cola pendiente local.',
@@ -294,7 +298,7 @@ class OfflineBackupService {
             conflictos++;
             detalles.push({
               idLocalCliente: reg.idLocalCliente,
-              lote: reg.payload.lote,
+              lote: reg.payload.lote || 'SIN LOTE',
               fecha: reg.fechaCapturaDispositivo,
               estadoComparacion: 'CONFLICTO',
               motivo: 'Colisión de identificador local con diferente contenido de inspección.',
@@ -304,7 +308,7 @@ class OfflineBackupService {
           duplicados++;
           detalles.push({
             idLocalCliente: reg.idLocalCliente,
-            lote: reg.payload.lote,
+            lote: reg.payload.lote || 'SIN LOTE',
             fecha: reg.fechaCapturaDispositivo,
             estadoComparacion: 'DUPLICADO',
             motivo: 'El registro ya fue procesado y archivado previamente como contingencia local.',
@@ -313,7 +317,7 @@ class OfflineBackupService {
           nuevos++;
           detalles.push({
             idLocalCliente: reg.idLocalCliente,
-            lote: reg.payload.lote,
+            lote: reg.payload.lote || 'SIN LOTE',
             fecha: reg.fechaCapturaDispositivo,
             estadoComparacion: 'NUEVO',
             motivo: 'Registro nuevo listo para incorporarse a la cola pendiente.',

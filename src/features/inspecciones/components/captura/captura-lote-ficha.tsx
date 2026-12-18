@@ -1,11 +1,16 @@
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
 import type { ProduccionLote } from '../../types/inspecciones.types';
 
 export interface CapturaLoteFichaProps {
   lote: ProduccionLote | null;
   error: string | null;
   cargando?: boolean;
+  unidadMedida?: UnidadMedidaLinea;
   onSeleccionarLista?: () => void;
   tieneListasMultiples?: boolean;
   onCambiarLista?: () => void;
@@ -15,10 +20,12 @@ export function CapturaLoteFicha({
   lote,
   error,
   cargando,
+  unidadMedida = 'PARES',
   onSeleccionarLista,
   tieneListasMultiples,
   onCambiarLista,
 }: CapturaLoteFichaProps) {
+  const etiquetasUnidad = obtenerEtiquetasUnidad(unidadMedida);
   if (cargando) {
     return (
       <div className="rounded-xl border border-border bg-app-surface p-3 xl:p-5 space-y-2 xl:space-y-3.5 shadow-2xs flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
@@ -104,7 +111,7 @@ export function CapturaLoteFicha({
         <Icon name="inventory_2" size="44px" className="mx-auto mb-3 opacity-30 text-brand-primary" />
         <p className="text-sm font-bold text-text-primary">Ingrese un lote de producción</p>
         <p className="text-xs mt-1 text-text-secondary max-w-xs">
-          Se validarán lote, lista, modelo y pares autorizados para la inspección.
+          Se validarán lote, lista, modelo y {etiquetasUnidad.plural} autorizados para la inspección.
         </p>
       </div>
     );
@@ -164,7 +171,7 @@ export function CapturaLoteFicha({
 
         <div className="col-span-5 sm:col-span-4 text-center bg-brand-primary/5 rounded-xl p-2 xl:p-3 border border-brand-primary/10">
           <span className="block text-[11px] font-black uppercase tracking-wider text-brand-primary mb-0.5">
-            Pares
+            {etiquetasUnidad.titulo}
           </span>
           <span className="text-2xl xl:text-4xl font-black text-brand-primary tracking-tight font-mono leading-none">
             {Math.floor(lote.cantidad)}

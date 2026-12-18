@@ -4,6 +4,10 @@ import type {
   KpisAnalisisModelosResponse,
 } from '../../types/kpis.types';
 import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
+import {
   construirResumenGeneralPorDepartamento,
   construirTop10DefectosConTop3Modelos,
   construirTop10ModelosConTop3Defectos,
@@ -16,6 +20,7 @@ interface AnalisisHojaImpresionProps {
   analisisData: KpisAnalisisModelosResponse;
   fichas: KpiFichaDepartamento[];
   periodoLabel?: string;
+  unidadMedida?: UnidadMedidaLinea;
   esUltima?: boolean;
 }
 
@@ -29,8 +34,10 @@ export function AnalisisHojaImpresion({
   analisisData,
   fichas,
   periodoLabel,
+  unidadMedida = 'PARES',
   esUltima = false,
 }: AnalisisHojaImpresionProps) {
+  const etiquetasUnidad = obtenerEtiquetasUnidad(unidadMedida);
   const resumenDeptos = useMemo(
     () => (tipo === 'analisis-deptos' ? construirResumenGeneralPorDepartamento(fichas) : null),
     [tipo, fichas],
@@ -83,7 +90,7 @@ export function AnalisisHojaImpresion({
             {periodoLabel ?? `Semana ${analisisData.semana.semanaIso} · ${analisisData.semana.anioIso}`}
           </span>
           <span className="block text-[10px] font-semibold text-slate-400">
-            Total: {analisisData.resumen.totalParesDefectuosos.toLocaleString('es-MX')} pares
+            Total: {analisisData.resumen.totalParesDefectuosos.toLocaleString('es-MX')} {etiquetasUnidad.plural}
           </span>
         </div>
       </div>

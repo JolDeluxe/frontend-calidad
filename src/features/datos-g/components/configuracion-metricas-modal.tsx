@@ -218,6 +218,7 @@ export function ConfiguracionMetricasModal({
     setGuardando(true);
     try {
       await datosGApi.guardarConfiguracion({
+        lineaId,
         anioIsoVigencia: anioDestino,
         semanaIsoVigencia: semanaFinal,
         ...(esHistorica ? { permitirCorreccionHistorica: true } : {}),

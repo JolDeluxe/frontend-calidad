@@ -33,6 +33,7 @@ export const kpisApi = {
   }): Promise<KpisReporteResponse> => {
     const q = new URLSearchParams();
     if (params?.periodo) q.set('periodo', params.periodo);
+    if (params?.lineaId !== undefined) q.set('lineaId', String(params.lineaId));
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
     if (params?.anio !== undefined) q.set('anio', String(params.anio));
@@ -104,6 +105,7 @@ export const kpisApi = {
   ): Promise<KpisAnalisisModelosResponse> => {
     const q = new URLSearchParams();
     if (params?.periodo) q.set('periodo', params.periodo);
+    if (params?.lineaId !== undefined) q.set('lineaId', String(params.lineaId));
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
     if (params?.anio !== undefined) q.set('anio', String(params.anio));
@@ -127,6 +129,7 @@ export const kpisApi = {
   ): Promise<KpisAnalisisDetalleResponse> => {
     const q = new URLSearchParams();
     if (params?.periodo) q.set('periodo', params.periodo);
+    if (params?.lineaId !== undefined) q.set('lineaId', String(params.lineaId));
     if (params?.anioIso !== undefined) q.set('anioIso', String(params.anioIso));
     if (params?.semanaIso !== undefined) q.set('semanaIso', String(params.semanaIso));
     if (params?.anio !== undefined) q.set('anio', String(params.anio));

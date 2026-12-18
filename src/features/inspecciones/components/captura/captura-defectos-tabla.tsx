@@ -3,10 +3,15 @@ import { Icon } from '@/components/ui/icon';
 import { DefectoClasificacionIndicator } from '@/features/defectos/components/defecto-clasificacion-indicator';
 import type { DefectoItemCapturado } from '../defecto-modal-captura';
 import type { Defecto } from '@/features/defectos/types/defectos.types';
+import {
+  obtenerEtiquetasUnidad,
+  type UnidadMedidaLinea,
+} from '@/shared/utils/unidad-medida.utils';
 
 export interface CapturaDefectosTablaProps {
   defectosCapturados: DefectoItemCapturado[];
   totalParesFalla: number;
+  unidadMedida?: UnidadMedidaLinea;
   departamentoAuditorId?: number;
   departamentosTerminalIds?: number[];
   terminalNombre?: string;
@@ -21,6 +26,7 @@ export interface CapturaDefectosTablaProps {
 export function CapturaDefectosTabla({
   defectosCapturados,
   totalParesFalla,
+  unidadMedida = 'PARES',
   departamentoAuditorId,
   departamentosTerminalIds,
   terminalNombre,
@@ -88,7 +94,9 @@ export function CapturaDefectosTabla({
                   <th className="py-2.5 px-3 w-28 text-center">Depto</th>
                 )}
                 <th className="py-2.5 px-3 w-24 text-center">Clasif.</th>
-                <th className="py-2.5 px-3 w-14 text-center">Pares</th>
+                <th className="py-2.5 px-3 w-16 text-center">
+                  {obtenerEtiquetasUnidad(unidadMedida).titulo}
+                </th>
                 {/* Columna de Acciones con separación visual marcada */}
                 <th className="py-2.5 px-3 w-32 text-center border-l border-border/80">Acciones</th>
               </tr>

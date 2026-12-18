@@ -5,6 +5,10 @@ import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { GenerarJuntaModal } from '@/features/kpis/components/generar-junta-modal';
+import {
+  esLineaCodigoAccesorios,
+  resolverUnidadMedida,
+} from '@/shared/utils/unidad-medida.utils';
 import { ApiError } from '@/lib/api/http-client';
 import { datosGApi } from '../api/datos-g-api';
 import type {
@@ -379,6 +383,8 @@ export function DatosGPage() {
         aniosDisponibles={aniosSelector}
         ultimaConcluida={ultimaConcluida}
         lineaId={lineaActivaId}
+        esAccesorios={esLineaCodigoAccesorios(data.lineaActiva?.codigo)}
+        unidadMedida={resolverUnidadMedida({ lineaCodigo: data.lineaActiva?.codigo })}
         capacidades={capacidades}
         onSaved={() => void cargarDatos()}
       />
@@ -397,6 +403,7 @@ export function DatosGPage() {
         onClose={() => setModalJuntaOpen(false)}
         anioIso={semanaObjetivo.anioIso}
         semanaIso={semanaObjetivo.semanaIso}
+        lineaId={lineaActivaId}
       />
     </div>
   );

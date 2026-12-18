@@ -462,6 +462,7 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
   const deptoRespRaw = searchParams.get('deptoResponsable');
   const deptoAuditRaw = searchParams.get('deptoAuditoria');
   const inspectorRaw = searchParams.get('inspector');
+  const lineaIdRaw = searchParams.get('lineaId');
   const lineaRaw = searchParams.get('linea');
   const busquedaRaw = searchParams.get('q');
   const eliminadosRaw = searchParams.get('eliminados') === 'true';
@@ -494,6 +495,7 @@ export function leerFiltrosDesdeSearchParams(searchParams: URLSearchParams): Fil
       deptoRespRaw && /^\d+$/.test(deptoRespRaw) ? Number(deptoRespRaw) : undefined,
     departamentoAuditoriaId:
       deptoAuditRaw && /^\d+$/.test(deptoAuditRaw) ? Number(deptoAuditRaw) : undefined,
+    lineaId: lineaIdRaw && /^\d+$/.test(lineaIdRaw) ? Number(lineaIdRaw) : undefined,
     inspectorId: inspectorRaw && /^\d+$/.test(inspectorRaw) ? Number(inspectorRaw) : undefined,
     lineaTexto: lineaRaw?.trim() || undefined,
     soloEliminados: eliminadosRaw,
@@ -557,6 +559,7 @@ export function serializarFiltrosASearchParams(filtros: FiltrosRegistroState): U
   }
   if (filtros.inspectorId) params.set('inspector', String(filtros.inspectorId));
   if (filtros.lineaTexto?.trim()) params.set('linea', filtros.lineaTexto.trim());
+  if (filtros.lineaId) params.set('lineaId', String(filtros.lineaId));
   if (filtros.soloEliminados) params.set('eliminados', 'true');
   if (filtros.soloExternos) params.set('externos', 'true');
 
@@ -782,6 +785,9 @@ export function construirQueryPeriodosDisponibles(
     soloEliminados: filtros.soloEliminados === true,
   };
 
+  if (filtros.lineaId) {
+    res.lineaId = filtros.lineaId;
+  }
   if (filtros.departamentosIds && filtros.departamentosIds.length > 0) {
     res.departamentosIds = filtros.departamentosIds;
   }
@@ -826,6 +832,9 @@ export function construirQueryInspecciones(
     soloExternos: filtros.soloExternos === true,
   };
 
+  if (filtros.lineaId) {
+    base.lineaId = filtros.lineaId;
+  }
   if (filtros.departamentosIds && filtros.departamentosIds.length > 0) {
     base.departamentosIds = filtros.departamentosIds;
   }

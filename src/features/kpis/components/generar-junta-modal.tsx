@@ -70,6 +70,7 @@ interface GenerarJuntaModalProps {
   onClose: () => void;
   anioIso: number;
   semanaIso: number;
+  lineaId?: number;
 }
 
 type PasoJunta = 1 | 2 | 3 | 4 | 5;
@@ -99,6 +100,7 @@ export function GenerarJuntaModal({
   onClose,
   anioIso,
   semanaIso,
+  lineaId,
 }: GenerarJuntaModalProps) {
   const navigate = useNavigate();
   const [paso, setPaso] = useState<PasoJunta>(1);
@@ -161,7 +163,7 @@ export function GenerarJuntaModal({
     try {
       const [ctx, res] = await Promise.all([
         datosGApi.getContexto(),
-        datosGApi.getProduccionSemanal(anioIso, semanaIso),
+        datosGApi.getProduccionSemanal(anioIso, semanaIso, lineaId),
       ]);
       setPuedeEditarProd(ctx.capacidades.puedeCapturarProduccion);
       setDetalleProd(res);
@@ -187,19 +189,19 @@ export function GenerarJuntaModal({
     } finally {
       setCargandoProd(false);
     }
-  }, [anioIso, semanaIso]);
+  }, [anioIso, semanaIso, lineaId]);
 
   const cargarPaso2 = useCallback(async () => {
     try {
       setCargandoAcum(true);
-      const res = await datosGApi.getAcumuladoSemanal(anioIso, semanaIso, undefined, semanasVentana);
+      const res = await datosGApi.getAcumuladoSemanal(anioIso, semanaIso, lineaId, semanasVentana);
       setDataAcum(res);
     } catch (err) {
       console.error('Error al cargar acumulado para junta:', err);
     } finally {
       setCargandoAcum(false);
     }
-  }, [anioIso, semanaIso, semanasVentana]);
+  }, [anioIso, semanaIso, lineaId, semanasVentana]);
 
   const cargarPaso3 = useCallback(async () => {
     setCargandoCsc(true);
@@ -237,10 +239,10 @@ export function GenerarJuntaModal({
 
     try {
       const [kpiRes, acumRes] = await Promise.all([
-        kpisApi.getSemana({ anioIso, semanaIso }),
+        kpisApi.getSemana({ anioIso, semanaIso, lineaId }),
         dataAcum
           ? Promise.resolve(dataAcum)
-          : datosGApi.getAcumuladoSemanal(anioIso, semanaIso, undefined, semanasVentana),
+          : datosGApi.getAcumuladoSemanal(anioIso, semanaIso, lineaId, semanasVentana),
       ]);
       setProgresoPrep(85);
       if (!dataAcum) setDataAcum(acumRes);

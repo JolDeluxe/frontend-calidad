@@ -3,6 +3,10 @@ import { Icon } from '@/components/ui/icon';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils/cn';
 import type { AcumuladoSemanalResponse, CeldaSemanaDepto } from '../types/datos-g.types';
+import {
+  esLineaCodigoAccesorios,
+  obtenerEtiquetasUnidad,
+} from '@/shared/utils/unidad-medida.utils';
 
 interface AcumuladoSemanalTablaProps {
   data: AcumuladoSemanalResponse;
@@ -109,7 +113,7 @@ export function AcumuladoSemanalTabla({
                 Producción
               </th>
               <th rowSpan={2} className="py-2 px-1.5 sm:px-2 xl:px-3 text-center border-r border-border/60">
-                Def. (prs)
+                Def. ({obtenerEtiquetasUnidad(esLineaCodigoAccesorios(data.lineaActiva?.codigo) ? 'PIEZAS' : 'PARES').corta})
               </th>
               <th
                 colSpan={ventanaCuatroSemanas.length}
@@ -149,7 +153,7 @@ export function AcumuladoSemanalTabla({
                 colSpan={3}
                 className="py-1.5 px-1.5 sm:px-2 xl:px-3 text-center border-b border-border/60"
               >
-                Top 3 Defectos (Sem. {data.semanaObjetivo.semanaIso} / Ant. Sem. {data.semanaAnterior.semanaIso} · prs)
+                Top 3 Defectos (Sem. {data.semanaObjetivo.semanaIso} / Ant. Sem. {data.semanaAnterior.semanaIso} · {obtenerEtiquetasUnidad(esLineaCodigoAccesorios(data.lineaActiva?.codigo) ? 'PIEZAS' : 'PARES').corta})
               </th>
             </tr>
             <tr className="bg-slate-100 border-b border-border text-text-secondary uppercase tracking-wide font-semibold text-[10px] xl:text-2xs select-none">

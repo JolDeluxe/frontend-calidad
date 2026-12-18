@@ -10,10 +10,12 @@ export const proyeccionApi = {
   getReporteKpisSemana: async (params?: {
     anioIso?: number;
     semanaIso?: number;
+    lineaId?: number;
   }): Promise<ProyeccionReporteSemanalResponse> => {
     return kpisApi.getSemana({
       anioIso: params?.anioIso,
       semanaIso: params?.semanaIso,
+      lineaId: params?.lineaId,
     });
   },
 };
