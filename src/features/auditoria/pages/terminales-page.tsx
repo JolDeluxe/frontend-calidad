@@ -13,9 +13,14 @@ import { inspeccionesApi } from '@/features/inspecciones/api/inspecciones-api';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 import { TerminalesToolbar } from '../components/terminales/terminales-toolbar';
 import { TerminalesTabla } from '../components/terminales/terminales-tabla';
+import { SeriesTabla } from '../components/terminales/series-tabla';
+import { TerminalConfigModal } from '../components/terminales/terminal-config-modal';
 import { RespaldoOfflineModal } from '@/features/inspecciones/components/respaldo-offline-modal';
 
+type PestanaActiva = 'terminales' | 'series';
+
 export function TerminalesPage() {
+  const [pestana, setPestana] = useState<PestanaActiva>('terminales');
   const [terminales, setTerminales] = useState<TerminalGestionItem[]>([]);
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
   const [series, setSeries] = useState<ConsecutivoSerieItem[]>([]);
@@ -24,18 +29,9 @@ export function TerminalesPage() {
   const [deptoFiltro, setDeptoFiltro] = useState('');
   const [verInactivas, setVerInactivas] = useState(false);
 
-  // Modal Alta
+  // Modal unificado de configuración (alta / editar)
   const [modalAltaAbierto, setModalAltaAbierto] = useState(false);
-  const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevosDeptosIds, setNuevosDeptosIds] = useState<number[]>([]);
-  const [nuevaSerieCodigo, setNuevaSerieCodigo] = useState('');
-  const [cargandoSugerencia, setCargandoSugerencia] = useState(false);
-  const [guardandoAlta, setGuardandoAlta] = useState(false);
-
-  // Creación rápida de serie lógica
-  const [crearSerieCodigo, setCrearSerieCodigo] = useState('');
-  const [crearSerieNombre, setCrearSerieNombre] = useState('');
-  const [creandoSerie, setCreandoSerie] = useState(false);
+  const [terminalEditar, setTerminalEditar] = useState<TerminalGestionItem | null>(null);
 
   // Modal Credencial Creada
   const [credencialCreada, setCredencialCreada] = useState<{
@@ -46,13 +42,6 @@ export function TerminalesPage() {
   // Modal OTP Generado
   const [otpGenerado, setOtpGenerado] = useState<SolicitarRecuperacionResult | null>(null);
   const [generandoOtpId, setGenerandoOtpId] = useState<number | null>(null);
-
-  // Modal Configurar (Nombre personalizado + Departamentos + Serie lógica)
-  const [terminalReasignar, setTerminalReasignar] = useState<TerminalGestionItem | null>(null);
-  const [editarNombre, setEditarNombre] = useState('');
-  const [editarDeptosIds, setEditarDeptosIds] = useState<number[]>([]);
-  const [editarSerieCodigo, setEditarSerieCodigo] = useState('');
-  const [guardandoReasignar, setGuardandoReasignar] = useState(false);
 
   // Modal Revocar
   const [terminalRevocar, setTerminalRevocar] = useState<TerminalGestionItem | null>(null);
@@ -72,73 +61,75 @@ export function TerminalesPage() {
       setTerminales(terms);
       setDepartamentos(deptos.filter((d) => d.estado === 'ACTIVO'));
       setSeries(seriesRes);
-    } catch (err: any) {
-      toast.error(err.message || 'Error al cargar terminales');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al cargar terminales');
     } finally {
       setCargando(false);
     }
   }, []);
 
   useEffect(() => {
-    cargarDatos();
+    void cargarDatos();
   }, [cargarDatos]);
 
-  const toggleDeptoAlta = async (deptoId: number) => {
-    setNuevosDeptosIds((prev) => {
-      const existe = prev.includes(deptoId);
-      const next = existe ? prev.filter((id) => id !== deptoId) : [...prev, deptoId];
-
-      // Si seleccionó al menos un departamento y no ha escrito nombre manual, sugerir automáticamente
-      if (!existe && next.length === 1 && !nuevoNombre.trim()) {
-        void sugerirNombreParaAlta(next[0]);
-      }
-      return next;
-    });
-  };
-
-  const sugerirNombreParaAlta = async (deptoId: number) => {
-    try {
-      setCargandoSugerencia(true);
-      const nombreAuto = await terminalesApi.sugerirNombre(deptoId);
-      setNuevoNombre(nombreAuto);
-    } catch {
-      const dep = departamentos.find((d) => d.id === deptoId);
-      const cod = dep ? dep.codigo.toUpperCase() : 'TERMINAL';
-      setNuevoNombre(`PC-${cod}-01`);
-    } finally {
-      setCargandoSugerencia(false);
-    }
-  };
-
-  const handleCrearTerminal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (nuevosDeptosIds.length === 0) {
-      toast.error('Debe seleccionar al menos un departamento para la terminal');
-      return;
-    }
-
-    setGuardandoAlta(true);
+  const handleCrearTerminal = async (data: {
+    nombre: string;
+    departamentosIds: number[];
+    serieConsecutivo?: string;
+  }) => {
     try {
       const res = await terminalesApi.crearTerminal({
-        nombre: nuevoNombre.trim() || undefined,
-        departamentoId: nuevosDeptosIds[0],
-        departamentosIds: nuevosDeptosIds,
-        serieConsecutivo: nuevaSerieCodigo.trim() || undefined,
+        nombre: data.nombre || undefined,
+        departamentoId: data.departamentosIds[0],
+        departamentosIds: data.departamentosIds,
+        serieConsecutivo: data.serieConsecutivo,
       });
       setModalAltaAbierto(false);
-      setNuevoNombre('');
-      setNuevosDeptosIds([]);
-      setNuevaSerieCodigo('');
       setCredencialCreada({
         nombre: res.terminal.nombre,
         credencial: res.credencial,
       });
-      cargarDatos();
+      void cargarDatos();
       toast.success('Terminal creada exitosamente', { title: 'Alta de Terminal' });
-    } catch (err: any) {
-      toast.error(err.message || 'Error al crear la terminal');
-    } finally {
-      setGuardandoAlta(false);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al crear la terminal');
+    }
+  };
+
+  const handleEditarTerminal = async (data: {
+    terminal: TerminalGestionItem;
+    nombre: string;
+    departamentosIds: number[];
+    serieConsecutivo: string;
+  }) => {
+    try {
+      if (data.nombre !== data.terminal.nombre) {
+        await terminalesApi.renombrarTerminal(data.terminal.id, {
+          nombre: data.nombre,
+        });
+      }
+
+      await terminalesApi.actualizarDepartamentosTerminal(data.terminal.id, {
+        departamentosIds: data.departamentosIds,
+        departamentoPrincipalId: data.departamentosIds[0],
+      });
+
+      if (
+        data.serieConsecutivo &&
+        data.serieConsecutivo !== (data.terminal.serieConsecutivo || '')
+      ) {
+        await terminalesApi.actualizarSerieTerminal(data.terminal.id, {
+          serieConsecutivo: data.serieConsecutivo,
+        });
+      }
+
+      setTerminalEditar(null);
+      void cargarDatos();
+      toast.success('Configuración de la terminal actualizada exitosamente');
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : 'Error al actualizar configuración de la terminal',
+      );
     }
   };
 
@@ -148,96 +139,10 @@ export function TerminalesPage() {
       const res = await terminalesApi.solicitarRecuperacion(t.id);
       setOtpGenerado(res);
       toast.success(`Código generado para ${t.nombre}`, { title: 'Recuperación OTP' });
-    } catch (err: any) {
-      toast.error(err.message || 'Error al generar código OTP');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al generar código OTP');
     } finally {
       setGenerandoOtpId(null);
-    }
-  };
-
-  const toggleEditarDepto = (deptoId: number) => {
-    setEditarDeptosIds((prev) => {
-      if (prev.includes(deptoId)) {
-        if (prev.length <= 1) {
-          toast.warning('La terminal debe tener al menos un departamento asignado');
-          return prev;
-        }
-        return prev.filter((id) => id !== deptoId);
-      }
-      return [...prev, deptoId];
-    });
-  };
-
-  const handleCrearSerieRapida = async (destino: 'alta' | 'editar') => {
-    const cod = crearSerieCodigo.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
-    const nom = (crearSerieNombre.trim() || cod).trim();
-    if (cod.length < 2) {
-      toast.error('El código de serie debe tener al menos 2 caracteres (A-Z, 0-9, _)');
-      return;
-    }
-    setCreandoSerie(true);
-    try {
-      const creada = await terminalesApi.crearSerie({ codigo: cod, nombre: nom });
-      const actualizadas = await terminalesApi.getSeries();
-      setSeries(actualizadas);
-      if (destino === 'alta') {
-        setNuevaSerieCodigo(creada.codigo);
-      } else {
-        setEditarSerieCodigo(creada.codigo);
-      }
-      setCrearSerieCodigo('');
-      setCrearSerieNombre('');
-      toast.success(`Serie '${creada.codigo}' creada y seleccionada`);
-    } catch (err: any) {
-      toast.error(err.message || 'Error al crear la serie de consecutivo');
-    } finally {
-      setCreandoSerie(false);
-    }
-  };
-
-  const handleReasignar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!terminalReasignar || editarDeptosIds.length === 0) {
-      toast.error('Debe seleccionar al menos un departamento');
-      return;
-    }
-
-    const nombreLimpio = editarNombre.trim();
-    if (nombreLimpio.length < 2) {
-      toast.error('El nombre de la terminal debe tener al menos 2 caracteres');
-      return;
-    }
-
-    setGuardandoReasignar(true);
-    try {
-      if (nombreLimpio !== terminalReasignar.nombre) {
-        await terminalesApi.renombrarTerminal(terminalReasignar.id, {
-          nombre: nombreLimpio,
-        });
-      }
-
-      await terminalesApi.actualizarDepartamentosTerminal(terminalReasignar.id, {
-        departamentosIds: editarDeptosIds,
-        departamentoPrincipalId: editarDeptosIds[0],
-      });
-
-      const serieNueva = editarSerieCodigo.trim().toUpperCase();
-      if (serieNueva && serieNueva !== (terminalReasignar.serieConsecutivo || '')) {
-        await terminalesApi.actualizarSerieTerminal(terminalReasignar.id, {
-          serieConsecutivo: serieNueva,
-        });
-      }
-
-      setTerminalReasignar(null);
-      setEditarNombre('');
-      setEditarDeptosIds([]);
-      setEditarSerieCodigo('');
-      cargarDatos();
-      toast.success('Configuración de la terminal actualizada exitosamente');
-    } catch (err: any) {
-      toast.error(err.message || 'Error al actualizar configuración de la terminal');
-    } finally {
-      setGuardandoReasignar(false);
     }
   };
 
@@ -249,10 +154,10 @@ export function TerminalesPage() {
     try {
       await terminalesApi.revocarTerminal(terminalRevocar.id);
       setTerminalRevocar(null);
-      cargarDatos();
+      void cargarDatos();
       toast.success('Terminal revocada y bloqueada exitosamente');
-    } catch (err: any) {
-      toast.error(err.message || 'Error al revocar terminal');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al revocar terminal');
     } finally {
       setGuardandoRevocar(false);
     }
@@ -264,14 +169,20 @@ export function TerminalesPage() {
     [terminales],
   );
 
+  const terminalesActivas = useMemo(
+    () => terminales.filter((t) => t.estado === 'ACTIVO' && !t.fechaRevocacion),
+    [terminales],
+  );
+
+  const terminalesSinSerie = useMemo(
+    () => terminalesActivas.filter((t) => !t.serieConsecutivo).length,
+    [terminalesActivas],
+  );
+
   const terminalesFiltradas = useMemo(() => {
     return terminales.filter((t) => {
       const esInactiva = t.estado !== 'ACTIVO' || Boolean(t.fechaRevocacion);
-      if (verInactivas) {
-        if (!esInactiva) return false;
-      } else {
-        if (esInactiva) return false;
-      }
+      if (verInactivas ? !esInactiva : esInactiva) return false;
 
       if (busqueda && !t.nombre.toLowerCase().includes(busqueda.toLowerCase())) {
         return false;
@@ -291,274 +202,145 @@ export function TerminalesPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-3">
-      {/* Encabezado Principal */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-border/80">
-        <div className="flex items-center gap-3">
+      {/* Encabezado principal */}
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/80">
+        <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-            TERMINALES Y ESTACIONES FÍSICAS
+            Terminales
           </h1>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-primary/10 text-brand-primary">
-            {terminalesFiltradas.length}{' '}
-            {terminalesFiltradas.length === 1 ? 'terminal registrada' : 'terminales registradas'}
-          </span>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Administración de estaciones físicas y sus series de consecutivos
+            {terminalesSinSerie > 0 && (
+              <span className="ml-2 font-semibold text-amber-700">
+                · {terminalesSinSerie}{' '}
+                {terminalesSinSerie === 1 ? 'pendiente de serie' : 'pendientes de serie'}
+              </span>
+            )}
+          </p>
         </div>
 
-        {/* Botones de Acción */}
+        {/* Acciones principales */}
         <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
             size="md"
             onClick={() => setModalRespaldoAbierto(true)}
-            className="h-9 px-3.5 font-bold text-xs uppercase tracking-wider gap-1.5 shadow-2xs touch-manipulation cursor-pointer border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center"
+            className="h-9 px-3.5 font-bold text-xs gap-1.5 shadow-2xs touch-manipulation cursor-pointer border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center"
             title="Herramientas de respaldo y recuperación offline (.mbcbak)"
           >
-            <Icon name="archive" size="18px" />
-            <span>Contingencia (.mbcbak)</span>
+            <Icon name="archive" size="17px" />
+            <span className="hidden sm:inline">Contingencia</span>
           </Button>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            onClick={() => setModalAltaAbierto(true)}
-            className="h-9 px-4 font-black text-xs uppercase tracking-wider gap-1.5 shadow-sm touch-manipulation cursor-pointer bg-brand-primary hover:bg-brand-primary-hover text-white flex items-center"
-          >
-            <Icon name="add" size="18px" />
-            <span>Nueva Terminal</span>
-          </Button>
+          {pestana === 'terminales' && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => setModalAltaAbierto(true)}
+              className="h-9 px-4 font-black text-xs uppercase tracking-wider gap-1.5 shadow-sm touch-manipulation cursor-pointer bg-brand-primary hover:bg-brand-primary-hover text-white flex items-center"
+            >
+              <Icon name="add" size="18px" />
+              <span>Nueva terminal</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Tabla Principal */}
-      <TerminalesTabla
-        items={terminalesFiltradas}
-        isLoading={cargando}
-        totalItems={terminalesFiltradas.length}
-        generandoOtpId={generandoOtpId}
-        onSolicitarOtp={handleSolicitarOtp}
-        onAbrirReasignar={(t) => {
-          setTerminalReasignar(t);
-          setEditarNombre(t.nombre);
-          const ids =
-            t.departamentosIds && t.departamentosIds.length > 0
-              ? t.departamentosIds
-              : [t.departamentoId];
-          setEditarDeptosIds(ids);
-          setEditarSerieCodigo(t.serieConsecutivo || '');
-        }}
-        onAbrirRevocar={(t) => setTerminalRevocar(t)}
-        toolbar={
-          <TerminalesToolbar
-            busqueda={busqueda}
-            onBusquedaChange={setBusqueda}
-            deptoFiltro={deptoFiltro}
-            onDeptoFiltroChange={setDeptoFiltro}
-            deptos={departamentos}
-            verInactivas={verInactivas}
-            onToggleInactivas={() => setVerInactivas(!verInactivas)}
-            totalInactivas={totalInactivas}
-          />
-        }
+      {/* Pestañas: Terminales | Series */}
+      <div className="shrink-0 inline-flex items-center gap-1 border-b border-border/80 w-full">
+        <button
+          type="button"
+          onClick={() => setPestana('terminales')}
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer -mb-px flex items-center gap-1.5 ${
+            pestana === 'terminales'
+              ? 'border-brand-primary text-brand-primary'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <span>Terminales</span>
+          <span className="font-mono text-[11px] font-semibold opacity-75">
+            {terminalesActivas.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPestana('series')}
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer -mb-px flex items-center gap-1.5 ${
+            pestana === 'series'
+              ? 'border-brand-primary text-brand-primary'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <span>Series</span>
+          <span className="font-mono text-[11px] font-semibold opacity-75">{series.length}</span>
+        </button>
+      </div>
+
+      {/* Contenido de pestaña activa */}
+      {pestana === 'terminales' ? (
+        <TerminalesTabla
+          items={terminalesFiltradas}
+          isLoading={cargando}
+          totalItems={terminalesFiltradas.length}
+          generandoOtpId={generandoOtpId}
+          onSolicitarOtp={handleSolicitarOtp}
+          onAbrirReasignar={(t) => setTerminalEditar(t)}
+          onAbrirRevocar={(t) => setTerminalRevocar(t)}
+          toolbar={
+            <TerminalesToolbar
+              busqueda={busqueda}
+              onBusquedaChange={setBusqueda}
+              deptoFiltro={deptoFiltro}
+              onDeptoFiltroChange={setDeptoFiltro}
+              deptos={departamentos}
+              verInactivas={verInactivas}
+              onToggleInactivas={() => setVerInactivas(!verInactivas)}
+              totalInactivas={totalInactivas}
+            />
+          }
+        />
+      ) : (
+        <SeriesTabla
+          series={series}
+          terminales={terminales}
+          isLoading={cargando}
+          onSeriesUpdated={setSeries}
+        />
+      )}
+
+      {/* MODAL UNIFICADO: ALTA DE TERMINAL */}
+      <TerminalConfigModal
+        isOpen={modalAltaAbierto}
+        modo="alta"
+        departamentos={departamentos}
+        series={series}
+        onClose={() => setModalAltaAbierto(false)}
+        onSeriesUpdated={setSeries}
+        onSubmitAlta={handleCrearTerminal}
       />
 
-      {/* MODAL 1: ALTA DE TERMINAL */}
-      <Modal isOpen={modalAltaAbierto} onClose={() => setModalAltaAbierto(false)} className="max-w-lg w-full">
-        <ModalHeader title="Nueva Terminal de Captura" onClose={() => setModalAltaAbierto(false)} />
-        <form onSubmit={handleCrearTerminal}>
-          <ModalBody className="space-y-4 pt-1 text-xs">
-            {/* Nombre de la terminal */}
-            <div>
-              <label className="block text-slate-800 font-bold mb-1">
-                Nombre Visible de la Estación / Terminal *
-                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
-                  (Ej. SIGMA, PC-CORTE-01, MESA-CONTROL)
-                </span>
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={60}
-                  value={cargandoSugerencia ? 'Calculando sugerencia...' : nuevoNombre}
-                  onChange={(e) => setNuevoNombre(e.target.value)}
-                  placeholder="Escriba un nombre o seleccione departamentos..."
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-accent/50"
-                />
-                {cargandoSugerencia && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                    <Icon name="sync" size="14px" className="animate-spin" />
-                  </span>
-                )}
-              </div>
-            </div>
+      {/* MODAL UNIFICADO: CONFIGURAR TERMINAL */}
+      <TerminalConfigModal
+        isOpen={Boolean(terminalEditar)}
+        modo="editar"
+        terminal={terminalEditar}
+        departamentos={departamentos}
+        series={series}
+        onClose={() => setTerminalEditar(null)}
+        onSeriesUpdated={setSeries}
+        onSubmitEditar={handleEditarTerminal}
+      />
 
-            {/* Departamentos donde opera */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-slate-800 font-bold">
-                  Departamentos asignados a esta estación *
-                </label>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  {nuevosDeptosIds.length}{' '}
-                  {nuevosDeptosIds.length === 1 ? 'departamento' : 'departamentos'}
-                </span>
-              </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50 p-1">
-                {departamentos.map((d) => {
-                  const seleccionado = nuevosDeptosIds.includes(d.id);
-                  return (
-                    <label
-                      key={d.id}
-                      className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                        seleccionado
-                          ? 'bg-brand-primary/10 text-slate-900 font-bold'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={seleccionado}
-                          onChange={() => toggleDeptoAlta(d.id)}
-                          className="rounded border-slate-300 text-brand-primary focus:ring-brand-primary w-4 h-4 cursor-pointer"
-                        />
-                        <span className="uppercase text-xs tracking-wide">{d.nombre}</span>
-                      </div>
-                      {seleccionado && (
-                        <span className="text-[10px] font-bold text-brand-primary uppercase">
-                          Asignado
-                        </span>
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Serie lógica de consecutivo (asignación explícita) */}
-            <div className="space-y-1.5 pt-1 border-t border-slate-100">
-              <label className="block text-slate-800 font-bold">
-                Serie de Consecutivo
-                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
-                  (Obligatoria para capturar; ej. CORTE, MONTADO, SIGMA)
-                </span>
-              </label>
-              <select
-                value={nuevaSerieCodigo}
-                onChange={(e) => setNuevaSerieCodigo(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono font-bold bg-white text-slate-800"
-              >
-                <option value="">— Seleccionar serie existente —</option>
-                {series.map((s) => (
-                  <option key={s.codigo} value={s.codigo}>
-                    {s.codigo} — {s.nombre} (último: #{s.ultimoConsecutivo})
-                  </option>
-                ))}
-              </select>
-              <div className="flex items-center gap-1.5 pt-1">
-                <input
-                  type="text"
-                  placeholder="Nueva serie (ej. SIGMA)"
-                  value={crearSerieCodigo}
-                  onChange={(e) => setCrearSerieCodigo(e.target.value.toUpperCase())}
-                  maxLength={40}
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-mono uppercase bg-slate-50"
-                />
-                <input
-                  type="text"
-                  placeholder="Nombre descriptivo"
-                  value={crearSerieNombre}
-                  onChange={(e) => setCrearSerieNombre(e.target.value)}
-                  maxLength={100}
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] bg-slate-50"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={creandoSerie || crearSerieCodigo.trim().length < 2}
-                  onClick={() => void handleCrearSerieRapida('alta')}
-                  className="text-[11px] h-7.5 px-2.5 shrink-0 cursor-pointer"
-                >
-                  {creandoSerie ? '...' : '+ Serie'}
-                </Button>
-              </div>
-            </div>
-
-            {/* Tarjeta explicativa de detección inteligente */}
-            {nuevosDeptosIds.length === 1 && (
-              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
-                  <Icon name="check_circle" size="16px" className="text-emerald-600" />
-                  <span>
-                    Estación individual:{' '}
-                    {departamentos.find((d) => d.id === nuevosDeptosIds[0])?.nombre}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 pl-5">
-                  Todos los defectos capturados se registrarán como encontrados en{' '}
-                  <strong className="text-slate-900 uppercase">
-                    {departamentos.find((d) => d.id === nuevosDeptosIds[0])?.nombre}
-                  </strong>
-                  .
-                </p>
-              </div>
-            )}
-
-            {nuevosDeptosIds.length >= 2 && (
-              <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-slate-800 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-indigo-950 text-xs">
-                  <Icon name="hub" size="16px" className="text-indigo-600" />
-                  <span>Estación compartida ({nuevosDeptosIds.length} departamentos)</span>
-                </div>
-                <div className="text-[11px] text-slate-700 pl-5 space-y-1">
-                  <p>
-                    • Defectos propios de{' '}
-                    <strong className="text-slate-900 uppercase">
-                      {departamentos
-                        .filter((d) => nuevosDeptosIds.includes(d.id))
-                        .map((d) => d.nombre)
-                        .join(', ')}
-                    </strong>
-                    : se registrarán como encontrados en su respectivo departamento.
-                  </p>
-                  <p>
-                    • Defectos externos (de otros departamentos): se registrarán como encontrados en{' '}
-                    <strong className="text-indigo-900 uppercase font-mono">
-                      {nuevoNombre.trim() || 'esta terminal'}
-                    </strong>
-                    .
-                  </p>
-                </div>
-              </div>
-            )}
-          </ModalBody>
-          <ModalFooter className="flex justify-end gap-2 border-t border-border pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              onClick={() => setModalAltaAbierto(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="submit"
-              disabled={guardandoAlta || nuevosDeptosIds.length === 0 || cargandoSugerencia}
-            >
-              {guardandoAlta ? 'Guardando...' : 'Crear Terminal'}
-            </Button>
-          </ModalFooter>
-        </form>
-      </Modal>
-
-      {/* MODAL 2: CREDENCIAL INICIAL GENERADA */}
-      <Modal isOpen={Boolean(credencialCreada)} onClose={() => setCredencialCreada(null)} className="max-w-lg w-full">
-        <ModalHeader title="Credencial Física Generada" onClose={() => setCredencialCreada(null)} />
+      {/* MODAL: CREDENCIAL INICIAL GENERADA */}
+      <Modal
+        isOpen={Boolean(credencialCreada)}
+        onClose={() => setCredencialCreada(null)}
+        className="max-w-lg w-full"
+      >
+        <ModalHeader title="Credencial física generada" onClose={() => setCredencialCreada(null)} />
         <ModalBody className="space-y-3 pt-1 text-xs">
           <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800">
             <p className="font-bold">¡Terminal {credencialCreada?.nombre} registrada exitosamente!</p>
@@ -577,9 +359,13 @@ export function TerminalesPage() {
         </ModalFooter>
       </Modal>
 
-      {/* MODAL 3: CÓDIGO OTP GENERADO */}
-      <Modal isOpen={Boolean(otpGenerado)} onClose={() => setOtpGenerado(null)} className="max-w-sm w-full">
-        <ModalHeader title="Código OTP Presencial" onClose={() => setOtpGenerado(null)} />
+      {/* MODAL: CÓDIGO OTP GENERADO */}
+      <Modal
+        isOpen={Boolean(otpGenerado)}
+        onClose={() => setOtpGenerado(null)}
+        className="max-w-sm w-full"
+      >
+        <ModalHeader title="Código OTP presencial" onClose={() => setOtpGenerado(null)} />
         <ModalBody className="text-center space-y-3 pt-2 text-xs">
           <p className="text-slate-600">
             Teclee este código de 6 dígitos directamente en la estación física:
@@ -588,7 +374,15 @@ export function TerminalesPage() {
             {otpGenerado?.codigo}
           </div>
           <p className="text-[11px] text-slate-500">
-            Expira el: <strong>{otpGenerado?.expiraEn ? new Date(otpGenerado.expiraEn).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '24 horas'}</strong>
+            Expira el:{' '}
+            <strong>
+              {otpGenerado?.expiraEn
+                ? new Date(otpGenerado.expiraEn).toLocaleString('es-MX', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                : '24 horas'}
+            </strong>
           </p>
         </ModalBody>
         <ModalFooter className="flex justify-center border-t border-border pt-3">
@@ -598,198 +392,23 @@ export function TerminalesPage() {
         </ModalFooter>
       </Modal>
 
-      {/* MODAL 4: CONFIGURAR NOMBRE VISIBLE Y DEPARTAMENTOS ASOCIADOS */}
-      <Modal isOpen={Boolean(terminalReasignar)} onClose={() => setTerminalReasignar(null)} className="max-w-lg w-full">
-        <ModalHeader title={`Configurar ${terminalReasignar?.nombre}`} onClose={() => setTerminalReasignar(null)} />
-        <form onSubmit={handleReasignar}>
-          <ModalBody className="space-y-4 pt-1 text-xs">
-            {/* Nombre de la terminal */}
-            <div>
-              <label className="block text-slate-800 font-bold mb-1">
-                Nombre Visible de la Estación / Terminal *
-                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
-                  (Ej. SIGMA, PC-CORTE-01, MESA-CONTROL)
-                </span>
-              </label>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={60}
-                value={editarNombre}
-                onChange={(e) => setEditarNombre(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-brand-accent/50 text-slate-800"
-              />
-            </div>
-
-            {/* Departamentos donde opera */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-slate-800 font-bold">
-                  Departamentos asignados a esta estación *
-                </label>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  {editarDeptosIds.length}{' '}
-                  {editarDeptosIds.length === 1 ? 'departamento' : 'departamentos'}
-                </span>
-              </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50 p-1">
-                {departamentos.map((d) => {
-                  const seleccionado = editarDeptosIds.includes(d.id);
-                  return (
-                    <label
-                      key={d.id}
-                      className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                        seleccionado
-                          ? 'bg-brand-primary/10 text-slate-900 font-bold'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={seleccionado}
-                          onChange={() => toggleEditarDepto(d.id)}
-                          className="rounded border-slate-300 text-brand-primary focus:ring-brand-primary w-4 h-4 cursor-pointer"
-                        />
-                        <span className="uppercase text-xs tracking-wide">{d.nombre}</span>
-                      </div>
-                      {seleccionado && (
-                        <span className="text-[10px] font-bold text-brand-primary uppercase">
-                          Asignado
-                        </span>
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Serie lógica de consecutivo (asignación explícita) */}
-            <div className="space-y-1.5 pt-1 border-t border-slate-100">
-              <label className="block text-slate-800 font-bold">
-                Serie de Consecutivo
-                <span className="text-[11px] font-normal text-slate-500 ml-1.5">
-                  (Al cambiar PC, seleccione la misma serie para conservar la numeración)
-                </span>
-              </label>
-              <select
-                value={editarSerieCodigo}
-                onChange={(e) => setEditarSerieCodigo(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono font-bold bg-white text-slate-800"
-              >
-                <option value="">— Sin serie asignada —</option>
-                {series.map((s) => (
-                  <option key={s.codigo} value={s.codigo}>
-                    {s.codigo} — {s.nombre} (último: #{s.ultimoConsecutivo})
-                  </option>
-                ))}
-              </select>
-              <div className="flex items-center gap-1.5 pt-1">
-                <input
-                  type="text"
-                  placeholder="Nueva serie (ej. MONTADO)"
-                  value={crearSerieCodigo}
-                  onChange={(e) => setCrearSerieCodigo(e.target.value.toUpperCase())}
-                  maxLength={40}
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] font-mono uppercase bg-slate-50"
-                />
-                <input
-                  type="text"
-                  placeholder="Nombre descriptivo"
-                  value={crearSerieNombre}
-                  onChange={(e) => setCrearSerieNombre(e.target.value)}
-                  maxLength={100}
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] bg-slate-50"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={creandoSerie || crearSerieCodigo.trim().length < 2}
-                  onClick={() => void handleCrearSerieRapida('editar')}
-                  className="text-[11px] h-7.5 px-2.5 shrink-0 cursor-pointer"
-                >
-                  {creandoSerie ? '...' : '+ Serie'}
-                </Button>
-              </div>
-            </div>
-
-            {/* Tarjeta explicativa de detección inteligente */}
-            {editarDeptosIds.length === 1 && (
-              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
-                  <Icon name="check_circle" size="16px" className="text-emerald-600" />
-                  <span>
-                    Estación individual:{' '}
-                    {departamentos.find((d) => d.id === editarDeptosIds[0])?.nombre ||
-                      terminalReasignar?.departamento?.nombre}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 pl-5">
-                  Todos los defectos capturados se registrarán como encontrados en{' '}
-                  <strong className="text-slate-900 uppercase">
-                    {departamentos.find((d) => d.id === editarDeptosIds[0])?.nombre ||
-                      terminalReasignar?.departamento?.nombre}
-                  </strong>
-                  .
-                </p>
-              </div>
-            )}
-
-            {editarDeptosIds.length >= 2 && (
-              <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-slate-800 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-indigo-950 text-xs">
-                  <Icon name="hub" size="16px" className="text-indigo-600" />
-                  <span>Estación compartida ({editarDeptosIds.length} departamentos)</span>
-                </div>
-                <div className="text-[11px] text-slate-700 pl-5 space-y-1">
-                  <p>
-                    • Defectos propios de{' '}
-                    <strong className="text-slate-900 uppercase">
-                      {departamentos
-                        .filter((d) => editarDeptosIds.includes(d.id))
-                        .map((d) => d.nombre)
-                        .join(', ')}
-                    </strong>
-                    : se registrarán como encontrados en su respectivo departamento.
-                  </p>
-                  <p>
-                    • Defectos externos (de otros departamentos): se registrarán como encontrados en{' '}
-                    <strong className="text-indigo-900 uppercase font-mono">
-                      {editarNombre.trim() || terminalReasignar?.nombre}
-                    </strong>
-                    .
-                  </p>
-                </div>
-              </div>
-            )}
-          </ModalBody>
-          <ModalFooter className="flex justify-end gap-2 border-t border-border pt-3">
-            <Button variant="outline" size="sm" type="button" onClick={() => setTerminalReasignar(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="submit"
-              disabled={guardandoReasignar || editarDeptosIds.length === 0}
-            >
-              {guardandoReasignar ? 'Guardando...' : 'Guardar Cambios'}
-            </Button>
-          </ModalFooter>
-        </form>
-      </Modal>
-
-      {/* MODAL 5: REVOCAR TERMINAL */}
-      <Modal isOpen={Boolean(terminalRevocar)} onClose={() => setTerminalRevocar(null)} className="max-w-md w-full">
-        <ModalHeader title={`Revocar ${terminalRevocar?.nombre}`} onClose={() => setTerminalRevocar(null)} />
+      {/* MODAL: REVOCAR TERMINAL */}
+      <Modal
+        isOpen={Boolean(terminalRevocar)}
+        onClose={() => setTerminalRevocar(null)}
+        className="max-w-md w-full"
+      >
+        <ModalHeader
+          title={`Revocar ${terminalRevocar?.nombre}`}
+          onClose={() => setTerminalRevocar(null)}
+        />
         <form onSubmit={handleRevocar}>
           <ModalBody className="space-y-4 pt-1 text-xs">
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800">
               <p className="font-bold">¿Confirma la revocación de esta estación?</p>
               <p className="mt-1">
-                La terminal quedará bloqueada inmediatamente y no podrá capturar inspecciones hasta que sea re-vinculada.
+                La terminal quedará bloqueada inmediatamente y no podrá capturar inspecciones hasta
+                que sea re-vinculada.
               </p>
             </div>
           </ModalBody>
@@ -798,13 +417,13 @@ export function TerminalesPage() {
               Cancelar
             </Button>
             <Button variant="danger" size="sm" type="submit" disabled={guardandoRevocar}>
-              {guardandoRevocar ? 'Revocando...' : 'Confirmar Revocación'}
+              {guardandoRevocar ? 'Revocando...' : 'Confirmar revocación'}
             </Button>
           </ModalFooter>
         </form>
       </Modal>
 
-      {/* MODAL 6: RESPALDO Y CONTINGENCIA OFFLINE (.mbcbak) */}
+      {/* MODAL: RESPALDO Y CONTINGENCIA OFFLINE (.mbcbak) */}
       <RespaldoOfflineModal
         isOpen={modalRespaldoAbierto}
         onClose={() => setModalRespaldoAbierto(false)}

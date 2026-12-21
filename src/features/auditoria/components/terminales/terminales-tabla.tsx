@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
@@ -24,6 +25,32 @@ export function TerminalesTabla({
   onAbrirReasignar,
   onAbrirRevocar,
 }: TerminalesTablaProps) {
+  const [menuAbiertoId, setMenuAbiertoId] = useState<number | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (menuAbiertoId === null) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(e.target as Node)
+      ) {
+        setMenuAbiertoId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAbiertoId(null);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuAbiertoId]);
+
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-app-surface border border-border rounded-xl shadow-xs overflow-hidden">
       {/* Barra de herramientas integrada */}
@@ -31,20 +58,21 @@ export function TerminalesTabla({
 
       {/* Contenedor scrolleable */}
       <div className="flex-1 overflow-auto min-h-[300px]">
-        <table className="w-full text-left border-collapse min-w-[700px]">
+        <table className="w-full text-left border-collapse min-w-[720px]">
           <thead className="sticky top-0 z-10 bg-slate-100 border-b border-border text-[11px] font-bold uppercase tracking-wider text-text-secondary select-none">
             <tr>
               <th className="py-2.5 px-4">Terminal</th>
-              <th className="py-2.5 px-4">Departamento de Captura</th>
+              <th className="py-2.5 px-4">Serie</th>
+              <th className="py-2.5 px-4 text-right">Último</th>
               <th className="py-2.5 px-4">Estado</th>
-              <th className="py-2.5 px-4">Último Acceso</th>
+              <th className="py-2.5 px-4">Último acceso</th>
               <th className="py-2.5 px-4 text-right">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60 text-xs">
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="text-center py-12">
+                <td colSpan={6} className="text-center py-12">
                   <div className="inline-flex items-center gap-2 text-text-muted">
                     <Spinner size="md" />
                     <span>Cargando terminales físicas...</span>
@@ -53,10 +81,16 @@ export function TerminalesTabla({
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={5} className="text-center py-12 text-text-muted">
-                  <Icon name="devices" size="32px" className="mx-auto mb-2 opacity-40 text-slate-400" />
+                <td colSpan={6} className="text-center py-12 text-text-muted">
+                  <Icon
+                    name="devices"
+                    size="32px"
+                    className="mx-auto mb-2 opacity-40 text-slate-400"
+                  />
                   <p className="font-semibold text-slate-700">No se encontraron terminales</p>
-                  <p className="text-[11px] text-slate-400">Intente modificando el término de búsqueda o filtros</p>
+                  <p className="text-[11px] text-slate-400">
+                    Intente modificando el término de búsqueda o filtros
+                  </p>
                 </td>
               </tr>
             ) : (
@@ -75,140 +109,163 @@ export function TerminalesTabla({
                         },
                       ]
                     : [];
-                const esCompartida = deptosActivos.length >= 2;
-                const lugarDeteccion =
-                  t.lugarDeteccion ||
-                  (esCompartida ? t.nombre : deptosActivos[0]?.nombre || t.departamento?.nombre);
+
+                const listaDeptosTexto =
+                  deptosActivos.length > 0
+                    ? deptosActivos.map((d) => d.nombre).join(' · ')
+                    : 'Sin departamento asignado';
+                const estaActiva = t.estado === 'ACTIVO' && !t.fechaRevocacion;
+                const tieneSerie = Boolean(t.serieConsecutivo);
+                const menuAbierto = menuAbiertoId === t.id;
 
                 return (
-                <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-2.5 px-4">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-slate-900 font-mono text-xs">{t.nombre}</span>
-                      {esCompartida && (
-                        <span
-                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase"
-                          title={`Estación compartida (${deptosActivos.length} departamentos). Lugar de detección: ${lugarDeteccion}`}
-                        >
-                          Compartida
-                        </span>
-                      )}
-                    </div>
-                    {lugarDeteccion && (
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        Lugar de detección: <strong className="text-slate-700 uppercase">{lugarDeteccion}</strong>
+                  <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Terminal + departamentos en jerarquía clara */}
+                    <td className="py-3 px-4">
+                      <div className="text-sm font-black text-slate-900 tracking-tight leading-snug">
+                        {t.nombre}
                       </div>
-                    )}
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {t.serieConsecutivo ? (
-                        <span
-                          title={`Serie lógica de consecutivo: ${t.serie?.nombre || t.serieConsecutivo}`}
-                        >
-                          Serie:{' '}
-                          <strong className="font-mono text-slate-700">{t.serieConsecutivo}</strong>
-                          {t.serie ? (
-                            <span className="font-mono text-slate-500">
-                              {' '}
-                              · #{t.serie.ultimoConsecutivo}
-                            </span>
-                          ) : null}
-                        </span>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mt-0.5">
+                        {listaDeptosTexto}
+                      </div>
+                    </td>
+
+                    {/* Serie utilizada */}
+                    <td className="py-3 px-4">
+                      {tieneSerie ? (
+                        <div>
+                          <div className="font-bold text-slate-800 leading-snug">
+                            {t.serie?.nombre || t.serieConsecutivo}
+                          </div>
+                          {t.serie?.nombre && t.serie.nombre.toUpperCase() !== t.serieConsecutivo && (
+                            <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                              {t.serieConsecutivo}
+                            </div>
+                          )}
+                        </div>
                       ) : (
-                        <span
-                          className="text-amber-700 font-semibold"
-                          title="Esta terminal no tiene serie de consecutivo asignada; no podrá capturar hasta configurarla"
-                        >
+                        <span className="text-[11px] font-semibold text-amber-700">
                           Sin serie asignada
                         </span>
                       )}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {deptosActivos.length === 0 ? (
-                        <span className="font-bold text-slate-400 uppercase text-xs">Sin Asignar</span>
+                    </td>
+
+                    {/* Último consecutivo con tipografía numérica destacada */}
+                    <td className="py-3 px-4 text-right">
+                      {tieneSerie && t.serie ? (
+                        <span
+                          className="font-mono text-sm font-black text-slate-900 tabular-nums"
+                          title={`Siguiente consecutivo: #${t.serie.ultimoConsecutivo + 1}`}
+                        >
+                          #{t.serie.ultimoConsecutivo.toLocaleString('es-MX')}
+                        </span>
                       ) : (
-                        deptosActivos.map((d) => (
-                          <span
-                            key={d.departamentoId}
-                            className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold uppercase text-slate-800 bg-slate-100 border border-slate-200"
-                            title={`Departamento asignado a la estación: ${d.nombre}`}
-                          >
-                            <span>{d.nombre}</span>
-                          </span>
-                        ))
+                        <span className="font-mono text-xs text-slate-300">—</span>
                       )}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    {t.estado === 'ACTIVO' && !t.fechaRevocacion ? (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                        Activa
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-                        Revocada / Inactiva
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-slate-600 text-[11px] font-mono">
-                    {t.fechaUltimoAcceso
-                      ? new Date(t.fechaUltimoAcceso).toLocaleString('es-MX', {
-                          dateStyle: 'short',
-                          timeStyle: 'short',
-                        })
-                      : 'Nunca'}
-                  </td>
-                  <td className="py-2.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5 justify-end">
-                      {t.estado === 'ACTIVO' && !t.fechaRevocacion ? (
-                        <>
+                    </td>
+
+                    {/* Estado de configuración claro y discreto */}
+                    <td className="py-3 px-4">
+                      {!estaActiva ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+                          <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                          Inactiva
+                        </span>
+                      ) : tieneSerie ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                          Configurada
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                          Configuración pendiente
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Último acceso */}
+                    <td className="py-3 px-4 text-slate-600 text-[11px] font-mono whitespace-nowrap">
+                      {t.fechaUltimoAcceso
+                        ? new Date(t.fechaUltimoAcceso).toLocaleString('es-MX', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })
+                        : 'Nunca'}
+                    </td>
+
+                    {/* Acciones: OTP directo + menú contextual de tres puntos */}
+                    <td className="py-3 px-4 text-right">
+                      {estaActiva ? (
+                        <div className="inline-flex items-center gap-1.5 justify-end">
                           <Button
                             size="sm"
-                            variant="primary"
+                            variant="outline"
                             onClick={() => onSolicitarOtp(t)}
                             disabled={generandoOtpId === t.id}
-                            className="h-7 text-xs font-semibold px-2.5 bg-brand-primary text-white shadow-2xs cursor-pointer"
+                            className="h-7.5 text-[11px] font-bold px-2.5 text-slate-700 bg-white border-slate-300 hover:bg-slate-50 cursor-pointer"
                             title="Generar código OTP para vincular en la estación física"
                           >
                             {generandoOtpId === t.id ? (
                               <Spinner size="xs" />
                             ) : (
                               <>
-                                <Icon name="key" size="14px" className="mr-1" />
-                                <span>Generar OTP</span>
+                                <Icon name="key" size="14px" className="mr-1 text-slate-500" />
+                                <span>OTP</span>
                               </>
                             )}
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => onAbrirReasignar(t)}
-                            className="h-7 text-xs px-2 text-slate-700 bg-white border-slate-300 hover:bg-slate-50 cursor-pointer"
-                            title="Configurar nombre visible y departamentos asociados"
+
+                          <div
+                            className="relative"
+                            ref={menuAbierto ? menuContainerRef : undefined}
                           >
-                            <Icon name="swap_horiz" size="14px" className="mr-1 text-slate-500" />
-                            <span>Configurar</span>
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => onAbrirRevocar(t)}
-                            className="h-7 text-xs px-2 cursor-pointer"
-                            title="Revocar credencial y bloquear estación"
-                          >
-                            <Icon name="block" size="14px" className="mr-1" />
-                            <span>Revocar</span>
-                          </Button>
-                        </>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMenuAbiertoId((prev) => (prev === t.id ? null : t.id))
+                              }
+                              className="h-7.5 w-7.5 inline-flex items-center justify-center rounded-lg border border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-200 transition-colors cursor-pointer"
+                              aria-label={`Más acciones para ${t.nombre}`}
+                              aria-expanded={menuAbierto}
+                            >
+                              <Icon name="more_vert" size="18px" />
+                            </button>
+
+                            {menuAbierto && (
+                              <div className="absolute right-0 mt-1 w-40 rounded-xl border border-slate-200 bg-white shadow-lg py-1 z-30 text-left animate-in fade-in duration-100">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuAbiertoId(null);
+                                    onAbrirReasignar(t);
+                                  }}
+                                  className="w-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Icon name="settings" size="15px" className="text-slate-400" />
+                                  <span>Configurar</span>
+                                </button>
+                                <div className="my-1 border-t border-slate-100" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuAbiertoId(null);
+                                    onAbrirRevocar(t);
+                                  }}
+                                  className="w-full px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Icon name="block" size="15px" className="text-rose-500" />
+                                  <span>Revocar terminal</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       ) : (
                         <span className="text-[11px] text-slate-400 italic">Sin acciones</span>
                       )}
-                    </div>
-                  </td>
-                </tr>
+                    </td>
+                  </tr>
                 );
               })
             )}
@@ -220,7 +277,8 @@ export function TerminalesTabla({
       <div className="flex items-center justify-between p-3.5 border-t border-border bg-app-surface text-xs rounded-b-xl select-none">
         <span className="text-text-secondary">
           Mostrando <strong className="text-text-primary font-bold">{items.length}</strong> de{' '}
-          <strong className="text-text-primary font-bold">{totalItems}</strong> terminales físicas registradas
+          <strong className="text-text-primary font-bold">{totalItems}</strong> terminales físicas
+          registradas
         </span>
       </div>
     </div>
