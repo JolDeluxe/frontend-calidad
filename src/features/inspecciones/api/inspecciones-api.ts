@@ -14,6 +14,7 @@ import type {
   LineaOperativa,
   TerminalCatalogoItem,
   TerminalMultidepartamentoItem,
+  ResumenSemanalTerminalResponse,
 } from '../types/inspecciones.types';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
 
@@ -127,6 +128,7 @@ export interface DashboardMetricasResponse {
   totalParesCruzados?: number;
   totalTiposCruzados?: number;
   topSemanal: Record<string, TopDefectoDashboardItem[]>;
+  topSemanalPorDepto?: Record<string, TopDefectoDashboardItem[]>;
   topModelos?: TopModeloDashboardItem[];
   topModelosPorDepto?: Record<string, TopModeloDashboardItem[]>;
 }
@@ -484,5 +486,15 @@ export const inspeccionesApi = {
       payload || {},
     );
     return res.data;
+  },
+
+  /**
+   * Obtiene el resumen semanal agregado exclusivo de la terminal autenticada.
+   */
+  getResumenSemanalTerminal: async (): Promise<ResumenSemanalTerminalResponse> => {
+    const res = await httpClient.get<ApiResponse<ResumenSemanalTerminalResponse>>(
+      '/inspecciones/resumen-semanal-terminal',
+    );
+    return res.data!;
   },
 };

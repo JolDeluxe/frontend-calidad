@@ -327,3 +327,75 @@ export interface TerminalCatalogoItem {
     esPrincipal: boolean;
   }>;
 }
+
+export interface ResumenLineaOperativaItem {
+  linea: string;
+  registros: number;
+  cantidad: number;
+}
+
+export interface ResumenDepartamentoItem {
+  departamentoId: number;
+  departamentoNombre: string;
+  registros: number;
+  cantidad: number;
+}
+
+export interface ResumenExternoPorAreaItem {
+  departamentoId: number;
+  departamentoNombre: string;
+  registros: number;
+  cantidad: number;
+}
+
+export interface ResumenSemanalTerminalResponse {
+  periodo: {
+    anioIso: number;
+    semanaIso: number;
+    codigo: string;
+    fechaInicio: string;
+    fechaFin: string;
+    esSemanaAnteriorPorMiercoles: boolean;
+    semanaEtiqueta: string;
+    rangoEtiqueta: string;
+  };
+  terminal: {
+    nombre: string;
+    lugarDeteccion: string;
+    departamentos: Array<{
+      id: number;
+      codigo: string;
+      nombre: string;
+    }>;
+    manejaLineas: boolean;
+  };
+  lineaNegocio: {
+    id: number;
+    codigo: string;
+    nombre: string;
+    unidadMedida: 'PARES' | 'PIEZAS';
+    unidadSingular: string;
+    unidadPlural: string;
+    unidadAbreviatura: string;
+  };
+  miTerminal: {
+    totalRegistros: number;
+    totalCantidad: number;
+    desgloseLineas: ResumenLineaOperativaItem[];
+    sinLinea: {
+      registros: number;
+      cantidad: number;
+    } | null;
+    porDepartamento: ResumenDepartamentoItem[];
+  };
+  totalGeneralPlanta: {
+    totalRegistros: number;
+    totalCantidad: number;
+    porDepartamento: ResumenDepartamentoItem[];
+  };
+  defectosPropiosEnOtrasAreas: {
+    totalRegistros: number;
+    totalCantidad: number;
+    porArea: ResumenExternoPorAreaItem[];
+  };
+}

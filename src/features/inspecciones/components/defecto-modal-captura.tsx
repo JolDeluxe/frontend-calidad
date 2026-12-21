@@ -156,29 +156,13 @@ export function DefectoModalCaptura({
     lineaCodigo: lineaNegocioActiva?.codigo ?? lineaAsociadaCodigo,
   });
 
-  // Selector de producto activo cuando una PC de ACCESORIOS tiene 2+ productos asignados
-  const [productoSeleccionadoId, setProductoSeleccionadoId] = useState<number | null>(
-    departamentoAuditor?.id ?? null,
-  );
-
-  useEffect(() => {
-    if (isOpen) {
-      setProductoSeleccionadoId(departamentoAuditor?.id ?? departamentosTerminal[0]?.id ?? null);
-    }
-  }, [isOpen, departamentoAuditor?.id]);
-
-  const departamentoAuditorEfectivo =
-    (esAccesorios && productoSeleccionadoId
-      ? departamentos.find((d) => d.id === productoSeleccionadoId)
-      : null) ?? departamentoAuditor;
-
   // Cantidad de líneas operativas en el departamento auditor (en ACCESORIOS siempre es 1 sin sublíneas)
   const totalLineasDepto = esAccesorios
     ? 1
     : Math.max(
         1,
-        departamentoAuditorEfectivo?.numeroLineas ??
-          (departamentoAuditorEfectivo?.codigo === 'MONTADO' ? 2 : 1),
+        departamentoAuditor?.numeroLineas ??
+          (departamentoAuditor?.codigo === 'MONTADO' ? 2 : 1),
       );
   const tieneMultiplesLineas = !esAccesorios && totalLineasDepto > 1;
 
@@ -230,15 +214,13 @@ export function DefectoModalCaptura({
     let cancelado = false;
     const cargarCatalogo = async () => {
       setAvisoCatalogoOffline(null);
-      const etapaTargetId = departamentoAuditorEfectivo?.id;
+      const etapaTargetId = departamentoAuditor?.id;
       const etapasEfectivasIds =
-        esAccesorios && etapaTargetId
-          ? [etapaTargetId]
-          : etapasTerminalIds && etapasTerminalIds.length > 0
-            ? etapasTerminalIds
-            : etapaTargetId
-              ? [etapaTargetId]
-              : undefined;
+        etapasTerminalIds && etapasTerminalIds.length > 0
+          ? etapasTerminalIds
+          : etapaTargetId
+            ? [etapaTargetId]
+            : undefined;
 
       const cargarDesdeLocal = async () => {
         const resLocal = await catalogoOfflineService.consultarDefectosLocales({
@@ -288,9 +270,8 @@ export function DefectoModalCaptura({
     };
   }, [
     isOpen,
-    departamentoAuditorEfectivo?.id,
+    departamentoAuditor?.id,
     etapasTerminalIds,
-    esAccesorios,
     lineaNegocioActiva?.id,
     isOfflineMode,
   ]);
@@ -947,7 +928,7 @@ export function DefectoModalCaptura({
       lista: loteActivo.lista,
       loteId: loteActivo.id,
       modeloTexto: null,
-      departamentoAuditoriaId: esAccesorios ? (departamentoAuditorEfectivo?.id ?? null) : null,
+      departamentoAuditoriaId: null,
       lineaId: lineaNegocioActiva?.id ?? null,
       lineaTexto: esAccesorios ? null : sublineaEfectiva,
       horma: loteActivo.horma ?? null,
@@ -1021,9 +1002,7 @@ export function DefectoModalCaptura({
         : [];
 
       toast.success(
-        loteActivo
-          ? `Se registraron ${defectosCapturados.length} defectos del lote ${loteActivo.lote} exitosamente.`
-          : `Se registraron ${defectosCapturados.length} defectos de ${departamentoAuditorEfectivo?.nombre ?? 'ACCESORIOS'} exitosamente.`,
+        `Se registraron ${defectosCapturados.length} defectos del lote ${loteActivo.lote} exitosamente.`,
         { title: 'Inspección Guardada' },
       );
 
@@ -1111,40 +1090,6 @@ export function DefectoModalCaptura({
                   </span>
                 </div>
 
-                {/* Selector de producto para terminales compartidas de ACCESORIOS */}
-                {esAccesorios && departamentosTerminal.length > 1 && (
-                  <div className="space-y-1.5 shrink-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-text-secondary block">
-                      Producto a inspeccionar
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      {departamentosTerminal.map((dep) => {
-                        const seleccionado = departamentoAuditorEfectivo?.id === dep.id;
-                        return (
-                          <button
-                            key={dep.id}
-                            type="button"
-                            disabled={guardando}
-                            onClick={() => {
-                              setProductoSeleccionadoId(dep.id);
-                              setClaveDefecto('');
-                              setDefectoSeleccionado(null);
-                              setErrorDefecto(null);
-                            }}
-                            className={`h-10 rounded-xl border text-xs font-black uppercase tracking-wide transition-all cursor-pointer ${
-                              seleccionado
-                                ? 'border-brand-primary bg-brand-primary text-white shadow-xs'
-                                : 'border-border bg-app-surface text-text-primary hover:bg-app-surface-muted'
-                            }`}
-                          >
-                            {dep.nombre}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
                 {/* LOTE + SELECTOR DE LÍNEA */}
                 <CapturaLoteSelector
                   loteInput={loteInput}
@@ -1201,12 +1146,8 @@ export function DefectoModalCaptura({
               <CapturaDefectoForm
                 loteActivo={Boolean(loteActivo)}
                 unidadMedida={unidadMedida}
-                departamentoAuditorId={departamentoAuditorEfectivo?.id}
-                departamentosTerminalIds={
-                  esAccesorios && departamentoAuditorEfectivo
-                    ? [departamentoAuditorEfectivo.id]
-                    : etapasTerminalIds
-                }
+                departamentoAuditorId={departamentoAuditor?.id}
+                departamentosTerminalIds={etapasTerminalIds}
                 lineaActiva={tieneMultiplesLineas ? lineaCodigo : null}
                 claveDefecto={claveDefecto}
                 setClaveDefecto={setClaveDefecto}
@@ -1240,7 +1181,7 @@ export function DefectoModalCaptura({
                 defectosCapturados={defectosCapturados}
                 totalParesFalla={totalParesFalla}
                 unidadMedida={unidadMedida}
-                departamentoAuditorId={departamentoAuditorEfectivo?.id}
+                departamentoAuditorId={departamentoAuditor?.id}
                 departamentosTerminalIds={etapasTerminalIds}
                 terminalNombre={estacionVisibleTexto}
                 catalogoDefectos={catalogoDefectos}

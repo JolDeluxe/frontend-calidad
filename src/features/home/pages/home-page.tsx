@@ -104,6 +104,9 @@ export function HomePage() {
   const [vistaTopBota, setVistaTopBota] = useState<'grafica' | 'tabla'>('grafica');
   const [mostrarTodosCruzados, setMostrarTodosCruzados] = useState<boolean>(false);
   const [topPorLinea, setTopPorLinea] = useState<Record<string, TopDefectoDashboardItem[]>>({});
+  const [topDefectosPorDepto, setTopDefectosPorDepto] = useState<
+    Record<string, TopDefectoDashboardItem[]>
+  >({});
   const [topModelosGlobal, setTopModelosGlobal] = useState<TopModeloDashboardItem[]>([]);
   const [topModelosPorDepto, setTopModelosPorDepto] = useState<
     Record<string, TopModeloDashboardItem[]>
@@ -194,8 +197,9 @@ export function HomePage() {
       setFiltroRutaSeleccionada(null);
       setMostrarTodosCruzados(false);
 
-      // 3. Top por línea (BOTA) y Top Modelos con Más Defectos
+      // 3. Top por línea (BOTA), Top por departamento y Top Modelos con Más Defectos
       setTopPorLinea(resp.topSemanal || { BOTA: [] });
+      setTopDefectosPorDepto(resp.topSemanalPorDepto || {});
       setTopModelosGlobal(resp.topModelos || []);
       setTopModelosPorDepto(resp.topModelosPorDepto || {});
     } catch (err) {
@@ -209,6 +213,7 @@ export function HomePage() {
       setFiltroRutaSeleccionada(null);
       setMostrarTodosCruzados(false);
       setTopPorLinea({ BOTA: [] });
+      setTopDefectosPorDepto({});
       setTopModelosGlobal([]);
       setTopModelosPorDepto({});
     } finally {
@@ -371,14 +376,12 @@ export function HomePage() {
   }, [rutasCruzadas, filtroRutaSeleccionada]);
 
   // Totales generales calculados del período
-  const { totalIncidencias, totalPares } = useMemo(() => {
-    let inc = 0;
+  const totalPares = useMemo(() => {
     let par = 0;
     for (const c of contadoresDepto) {
-      inc += c.incidencias;
       par += c.pares;
     }
-    return { totalIncidencias: inc, totalPares: par };
+    return par;
   }, [contadoresDepto]);
 
   // Lista de items de Top 10 para la línea BOTA (filtrable por departamento seleccionado)
@@ -394,13 +397,17 @@ export function HomePage() {
   }, [contadoresDepto, deptoFiltradoId]);
 
   const itemsTopBota = useMemo(() => {
-    const base = deptoFiltradoNombre
-      ? itemsTopBotaBase.filter(
-          (i) => (i.departamentoNombre || '').toUpperCase() === deptoFiltradoNombre.toUpperCase(),
-        )
-      : itemsTopBotaBase;
+    const base =
+      deptoFiltradoId !== null
+        ? topDefectosPorDepto[String(deptoFiltradoId)] ??
+          itemsTopBotaBase.filter(
+            (i) =>
+              deptoFiltradoNombre &&
+              (i.departamentoNombre || '').toUpperCase() === deptoFiltradoNombre.toUpperCase(),
+          )
+        : itemsTopBotaBase;
     return [...base].sort((a, b) => (b.pares ?? b.defectos) - (a.pares ?? a.defectos));
-  }, [itemsTopBotaBase, deptoFiltradoNombre]);
+  }, [itemsTopBotaBase, topDefectosPorDepto, deptoFiltradoId, deptoFiltradoNombre]);
 
   const itemsTopModelos = useMemo(() => {
     if (deptoFiltradoId !== null) {
@@ -409,8 +416,11 @@ export function HomePage() {
     return topModelosGlobal;
   }, [deptoFiltradoId, topModelosPorDepto, topModelosGlobal]);
 
-  const pctCruzado =
-    totalPares > 0 ? ((totalParesCruzados / totalPares) * 100).toFixed(1) : '0.0';
+  const totalParesPropios = Math.max(0, totalPares - totalParesCruzados);
+  const pctCruzadoNum = totalPares > 0 ? (totalParesCruzados / totalPares) * 100 : 0;
+  const pctPropioNum = totalPares > 0 ? 100 - pctCruzadoNum : 0;
+  const pctCruzado = pctCruzadoNum.toFixed(1);
+  const pctPropio = pctPropioNum.toFixed(1);
   const deptoPrincipal = contadoresDepto[0] ?? null;
 
   return (
@@ -754,8 +764,8 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* 4. RESUMEN EJECUTIVO COMPACTO (4 KPIs) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 4. RESUMEN EJECUTIVO COMPACTO (3 KPIs) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Pares con Defecto
@@ -765,32 +775,53 @@ export function HomePage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Registros Capturados
-          </span>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-codigo text-2xl font-black text-[#1e4f9c] tabular-nums">
-              {cargandoMetricas ? '—' : totalIncidencias.toLocaleString('es-MX')}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500">
-              {contadoresDepto.length} áreas
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Detección Cruzada
           </span>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-codigo text-2xl font-black text-amber-700 tabular-nums">
-              {cargandoMetricas ? '—' : `${pctCruzado}%`}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500">
-              {totalParesCruzados} prs ({totalDefectosCruzados} reg)
-            </span>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-codigo text-xl font-black text-amber-600 tabular-nums">
+                  {cargandoMetricas ? '—' : `${pctCruzado}%`}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {totalParesCruzados.toLocaleString('es-MX')} prs
+                </span>
+              </div>
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-amber-700/90">
+                Otras áreas
+              </span>
+            </div>
+
+            <div className="text-right min-w-0">
+              <div className="flex items-baseline justify-end gap-1.5">
+                <span className="font-codigo text-xl font-black text-emerald-600 tabular-nums">
+                  {cargandoMetricas ? '—' : `${pctPropio}%`}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {totalParesPropios.toLocaleString('es-MX')} prs
+                </span>
+              </div>
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-700/90">
+                En su área
+              </span>
+            </div>
           </div>
+          {!cargandoMetricas && totalPares > 0 && (
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+              <div
+                className="h-full bg-amber-500 transition-all"
+                style={{ width: `${pctCruzadoNum}%` }}
+                title={`Otras áreas: ${pctCruzado}%`}
+              />
+              <div
+                className="h-full bg-emerald-500 transition-all"
+                style={{ width: `${pctPropioNum}%` }}
+                title={`En su área: ${pctPropio}%`}
+              />
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
@@ -886,16 +917,11 @@ export function HomePage() {
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div>
-                      <span className="font-codigo text-xl font-black text-slate-900 tabular-nums">
-                        {depto.pares}
-                      </span>
-                      <span className="ml-1 text-[10px] font-semibold text-slate-400">prs</span>
-                    </div>
-                    <span className="font-codigo text-xs font-bold text-amber-700 tabular-nums">
-                      {depto.incidencias} def
+                  <div>
+                    <span className="font-codigo text-xl font-black text-slate-900 tabular-nums">
+                      {depto.pares}
                     </span>
+                    <span className="ml-1 text-[10px] font-semibold text-slate-400">prs</span>
                   </div>
 
                   <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">

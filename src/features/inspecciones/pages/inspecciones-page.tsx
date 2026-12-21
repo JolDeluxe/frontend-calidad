@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/toast';
+import { ModuloLineaLayoutHeader } from '@/shared/components/modulo-linea-layout-header';
 import { ApiError, connectivityState } from '@/lib/api/http-client';
 import { InspeccionesTabla } from '../components/inspecciones-tabla';
 import { DefectoModalCaptura } from '../components/defecto-modal-captura';
@@ -19,12 +20,95 @@ import { useTerminalStatus } from '@/features/terminales/hooks/use-terminal-stat
 import { terminalStorage } from '@/features/terminales/services/terminal-storage';
 import { TerminalVinculacionModal } from '@/features/terminales/components/terminal-vinculacion-modal';
 import { RespaldoOfflineModal } from '../components/respaldo-offline-modal';
+import { ResumenSemanalTerminalModal } from '../components/resumen-semanal-terminal-modal';
 import type {
   InspeccionFilaResponse,
   LineaOperativa,
   TerminalCatalogoItem,
 } from '../types/inspecciones.types';
+import {
+  formatearEtiquetaAnio,
+  formatearEtiquetaSemana,
+  formatearSemanaIsoCodigo,
+  parsearSemanaIsoCodigo,
+} from '@/features/registro/utils/filtros-registro';
 import type { Departamento } from '@/features/departamentos/types/departamentos.types';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MEXICO_UTC_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+function getFechaLocalMexico(now: Date = new Date()): {
+  anio: number;
+  mes: number;
+  dia: number;
+  diaSemanaIso: number; // 1=Lun .. 7=Dom
+} {
+  const mx = new Date(now.getTime() - MEXICO_UTC_OFFSET_MS);
+  const utcDay = mx.getUTCDay();
+  return {
+    anio: mx.getUTCFullYear(),
+    mes: mx.getUTCMonth() + 1,
+    dia: mx.getUTCDate(),
+    diaSemanaIso: utcDay === 0 ? 7 : utcDay,
+  };
+}
+
+function getSemanaCalidadDesdeYMD(anio: number, mes: number, dia: number): {
+  anioIso: number;
+  semana: number;
+} {
+  const base = new Date(Date.UTC(anio, mes - 1, dia));
+  const shifted = new Date(base.getTime() - 2 * MS_PER_DAY);
+  const target = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
+  const dayNr = target.getUTCDay() === 0 ? 7 : target.getUTCDay();
+  target.setUTCDate(target.getUTCDate() + 4 - dayNr);
+  const anioIso = target.getUTCFullYear();
+  const primerDia = new Date(Date.UTC(anioIso, 0, 1));
+  const semana = Math.ceil(((target.getTime() - primerDia.getTime()) / MS_PER_DAY + 1) / 7);
+  return { anioIso, semana };
+}
+
+function obtenerSemanaActualCalidad(now: Date = new Date()): { anioIso: number; semana: number } {
+  const p = getFechaLocalMexico(now);
+  return getSemanaCalidadDesdeYMD(p.anio, p.mes, p.dia);
+}
+
+/**
+ * Semana por defecto para Histórico:
+ * - Jueves a martes: semana operativa actual.
+ * - Miércoles (día de corte): semana operativa anterior.
+ */
+function obtenerSemanaDefaultCalidad(now: Date = new Date()): { anioIso: number; semana: number } {
+  const p = getFechaLocalMexico(now);
+  if (p.diaSemanaIso === 3) {
+    const prev = new Date(Date.UTC(p.anio, p.mes - 1, p.dia) - 7 * MS_PER_DAY);
+    return getSemanaCalidadDesdeYMD(prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate());
+  }
+  return getSemanaCalidadDesdeYMD(p.anio, p.mes, p.dia);
+}
+
+function generarTodasLasSemanasDeAnio(
+  anioIso: number,
+  semanaActual: { anioIso: number; semana: number },
+): Array<{ anioIso: number; semana: number; codigo: string }> {
+  const maxEnAnio = getSemanaCalidadDesdeYMD(anioIso, 12, 30).semana;
+  const limiteSuperior =
+    anioIso === semanaActual.anioIso
+      ? Math.min(maxEnAnio, semanaActual.semana)
+      : anioIso > semanaActual.anioIso
+      ? 0
+      : maxEnAnio;
+
+  const lista: Array<{ anioIso: number; semana: number; codigo: string }> = [];
+  for (let sem = limiteSuperior; sem >= 1; sem--) {
+    lista.push({
+      anioIso,
+      semana: sem,
+      codigo: formatearSemanaIsoCodigo(anioIso, sem),
+    });
+  }
+  return lista;
+}
 
 const ROLES_CON_CAMBIO_DEPTO = ['SUPER_ADMIN', 'ADMIN', 'COORD'];
 const TOAST_SYNC_PENDIENTE_ID = 'toast-sync-pendiente';
@@ -96,23 +180,6 @@ function reconciliarFilasLocalesYServidor(
   return [...localesSinDuplicar, ...servidorFiltrado];
 }
 
-const MESES = [
-  { val: '1', label: 'Enero' },
-  { val: '2', label: 'Febrero' },
-  { val: '3', label: 'Marzo' },
-  { val: '4', label: 'Abril' },
-  { val: '5', label: 'Mayo' },
-  { val: '6', label: 'Junio' },
-  { val: '7', label: 'Julio' },
-  { val: '8', label: 'Agosto' },
-  { val: '9', label: 'Septiembre' },
-  { val: '10', label: 'Octubre' },
-  { val: '11', label: 'Noviembre' },
-  { val: '12', label: 'Diciembre' },
-];
-
-const ANIOS = ['2026', '2025', '2024'];
-
 export function InspeccionesPage() {
   const { user, isOfflineMode, refreshSession } = useAuthSession();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -159,14 +226,36 @@ export function InspeccionesPage() {
   const puedeCambiarDepto = ROLES_CON_CAMBIO_DEPTO.includes(rolCodigo);
 
   // Estados de Filtros sincronizados con la URL
-  const periodo = (searchParams.get('periodo') as 'hoy' | 'ultimos' | 'todos') || 'ultimos';
+  const periodoRaw = searchParams.get('periodo');
+  const periodo = (
+    periodoRaw === 'hoy' || periodoRaw === 'ultimos' || periodoRaw === 'todos' || periodoRaw === 'semana'
+      ? periodoRaw === 'semana'
+        ? 'todos'
+        : periodoRaw
+      : 'ultimos'
+  ) as 'hoy' | 'ultimos' | 'todos';
   const busquedaParam = searchParams.get('q') || '';
-  const fechaActual = new Date();
-  const mesParam = searchParams.get('mes') || (periodo === 'todos' ? (fechaActual.getMonth() + 1).toString() : '');
-  const anioParam = searchParams.get('anio') || (periodo === 'todos' ? fechaActual.getFullYear().toString() : '');
+  const semanaActualCalidad = useMemo(() => obtenerSemanaActualCalidad(), []);
+  const semanaDefaultCalidad = useMemo(() => obtenerSemanaDefaultCalidad(), []);
+  const aniosCalidadDisponibles = useMemo(() => {
+    const anios: number[] = [];
+    for (let y = semanaActualCalidad.anioIso; y >= 2024; y--) {
+      anios.push(y);
+    }
+    return anios;
+  }, [semanaActualCalidad.anioIso]);
+
+  const anioIsoParam = searchParams.get('anioIso') ? Number(searchParams.get('anioIso')) : undefined;
+  const semanaParam = searchParams.get('semana') ? Number(searchParams.get('semana')) : undefined;
+  const anioIsoEfectivo = anioIsoParam ?? semanaDefaultCalidad.anioIso;
+  const semanaEfectiva = semanaParam ?? semanaDefaultCalidad.semana;
   const deptoParam = searchParams.get('depto') || '';
   const terminalParam = searchParams.get('terminal') || '';
+  const lineaParamRaw = searchParams.get('lineaId');
+  const lineaParam = lineaParamRaw ? Number(lineaParamRaw) : undefined;
   const verEliminados = searchParams.get('eliminados') === 'true' && puedeEliminar;
+
+  const [conteoHoy, setConteoHoy] = useState<number | null>(null);
 
   const [inputBusqueda, setInputBusqueda] = useState(busquedaParam);
   const [items, setItems] = useState<InspeccionFilaResponse[]>([]);
@@ -188,6 +277,7 @@ export function InspeccionesPage() {
 
   // Modales
   const [modalCapturaAbierto, setModalCapturaAbierto] = useState(false);
+  const [modalResumenSemanalAbierto, setModalResumenSemanalAbierto] = useState(false);
   const [itemACancelar, setItemACancelar] = useState<InspeccionFilaResponse | null>(null);
   const [modalCancelarAbierto, setModalCancelarAbierto] = useState(false);
   const [itemDetalle, setItemDetalle] = useState<InspeccionFilaResponse | null>(null);
@@ -322,24 +412,46 @@ export function InspeccionesPage() {
 
           // Si el usuario tiene departamento asignado o está en una terminal física vinculada
           const userDeptos = (user as any)?.departamentos || [];
+          const deptosDeLineaInit = (lId: number) =>
+            new Set(
+              deptosRes
+                .filter((d) => (d.lineasAsociadas || []).some((la) => la.lineaId === lId))
+                .map((d) => d.id),
+            );
+
           if (puedeCambiarDepto && !esInspector && terminalesRes.length > 0) {
+            const idsPermitidosLinea = lineaParam ? deptosDeLineaInit(lineaParam) : null;
+            const terminalesCandidatas = idsPermitidosLinea
+              ? terminalesRes.filter(
+                  (t) =>
+                    idsPermitidosLinea.has(t.departamentoPrincipalId) ||
+                    t.departamentosIds.some((id) => idsPermitidosLinea.has(id)),
+                )
+              : terminalesRes;
+
             let termElegida: TerminalCatalogoItem | undefined;
             if (terminalParam) {
-              termElegida = terminalesRes.find((t) => t.id === Number(terminalParam));
+              termElegida = terminalesCandidatas.find((t) => t.id === Number(terminalParam));
             } else if (deptoParam) {
               termElegida =
-                terminalesRes.find((t) => t.departamentoPrincipalId === Number(deptoParam)) ||
-                terminalesRes.find((t) => t.departamentosIds.includes(Number(deptoParam)));
+                terminalesCandidatas.find((t) => t.departamentoPrincipalId === Number(deptoParam)) ||
+                terminalesCandidatas.find((t) => t.departamentosIds.includes(Number(deptoParam)));
             }
-            if (!termElegida) {
+            if (!termElegida && terminalesCandidatas.length > 0) {
               termElegida =
-                terminalesRes.find((t) => t.departamentos.some((d) => d.codigo === 'MONTADO')) ||
-                terminalesRes[0];
+                terminalesCandidatas.find((t) => t.departamentos.some((d) => d.codigo === 'MONTADO')) ||
+                terminalesCandidatas[0];
             }
             if (termElegida) {
               setTerminalSeleccionada(termElegida);
               const enc = deptosRes.find((d) => d.id === termElegida!.departamentoPrincipalId);
               if (enc) setDeptoAuditor(enc);
+            } else {
+              setTerminalSeleccionada(null);
+              const primerDeptoLinea = idsPermitidosLinea
+                ? deptosRes.find((d) => idsPermitidosLinea.has(d.id))
+                : deptosRes[0];
+              setDeptoAuditor(primerDeptoLinea || null);
             }
           } else if (deptoParam) {
             const enc = deptosRes.find((d) => d.id === Number(deptoParam));
@@ -369,7 +481,7 @@ export function InspeccionesPage() {
     return () => {
       cancelado = true;
     };
-  }, [user, deptoParam, terminalParam, terminal, isOfflineMode, terminalOffline, terminalEstado, esInspector, puedeCambiarDepto]);
+  }, [user, deptoParam, terminalParam, lineaParam, terminal, isOfflineMode, terminalOffline, terminalEstado, esInspector, puedeCambiarDepto]);
 
   // Consultar filas de inspección (combinando MySQL + capturas locales en cola de IndexedDB)
   const cargarRegistros = useCallback(
@@ -426,19 +538,28 @@ export function InspeccionesPage() {
       }
 
       try {
+        const esHistoricoPorSemana = periodo === 'todos';
         const resp = await inspeccionesApi.getFilasInspeccion({
-          periodo,
+          periodo: esHistoricoPorSemana ? 'semana' : periodo,
           busqueda: busquedaParam || undefined,
           ...(terminalFiltroId
             ? { terminalId: terminalFiltroId }
             : { departamentoAuditoriaId: deptoFiltroId }),
-          mes: mesParam ? Number(mesParam) : undefined,
-          anio: anioParam ? Number(anioParam) : undefined,
+          ...(esHistoricoPorSemana
+            ? {
+                anioIso: anioIsoEfectivo,
+                semana: semanaEfectiva,
+              }
+            : {}),
           soloEliminados: verEliminados,
           page: pageTarget,
           limit: periodo === 'ultimos' ? 30 : 100,
         });
         if (reqSeq !== requestSeqRef.current) return;
+
+        if (periodo === 'hoy' && !busquedaParam && !verEliminados) {
+          setConteoHoy(resp.total + filasLocales.length);
+        }
 
         setErrorConsulta(null);
         setMostrandoDatosLocales(filasLocales.length > 0);
@@ -511,14 +632,70 @@ export function InspeccionesPage() {
       terminalSeleccionada,
       terminal,
       terminalEstado,
-      mesParam,
-      anioParam,
+      anioIsoEfectivo,
+      semanaEfectiva,
       verEliminados,
       user?.id,
       isOfflineMode,
       terminalOffline,
     ],
   );
+
+  // Obtener scope activo reutilizable para el contador de Hoy y las semanas disponibles
+  const scopeActivo = useMemo(() => {
+    const usarTerminalSeleccionada =
+      puedeCambiarDepto && !esInspector && Boolean(terminalSeleccionada);
+    const terminalFiltroId = usarTerminalSeleccionada
+      ? terminalSeleccionada!.id
+      : terminalEstado === 'vinculada' && terminal
+      ? terminal.id
+      : terminalSeleccionada?.id;
+    const deptoFiltroId = deptoAuditor?.id ?? terminal?.departamentoId;
+    return { terminalFiltroId, deptoFiltroId };
+  }, [puedeCambiarDepto, esInspector, terminalSeleccionada, terminalEstado, terminal, deptoAuditor]);
+
+  // Actualizar contador de registros de HOY (Miércoles–Martes, zona operativa)
+  const actualizarConteoHoy = useCallback(async () => {
+    if (!scopeActivo.terminalFiltroId && !scopeActivo.deptoFiltroId) return;
+    if (isOfflineMode || terminalOffline || !connectivityState.isBackendReachable()) return;
+    try {
+      const resp = await inspeccionesApi.getFilasInspeccion({
+        periodo: 'hoy',
+        ...(scopeActivo.terminalFiltroId
+          ? { terminalId: scopeActivo.terminalFiltroId }
+          : { departamentoAuditoriaId: scopeActivo.deptoFiltroId }),
+        soloEliminados: false,
+        page: 1,
+        limit: 1,
+      });
+      setConteoHoy(resp.total);
+    } catch {
+      // Silencioso: no interrumpir la operación si falla el contador secundario
+    }
+  }, [scopeActivo.terminalFiltroId, scopeActivo.deptoFiltroId, isOfflineMode, terminalOffline]);
+
+  useEffect(() => {
+    void actualizarConteoHoy();
+  }, [actualizarConteoHoy]);
+
+  // Todas las semanas de Calidad (Miércoles a Martes) del año seleccionado (hasta la semana actual)
+  const semanasDelAnioSeleccionado = useMemo(
+    () => generarTodasLasSemanasDeAnio(anioIsoEfectivo, semanaActualCalidad),
+    [anioIsoEfectivo, semanaActualCalidad],
+  );
+
+  // Al entrar a Histórico sin anioIso/semana (o con links viejos de mes/anio), fijar la semana por defecto
+  useEffect(() => {
+    if (periodo !== 'todos' || verEliminados) return;
+    if (anioIsoParam && semanaParam && !searchParams.has('mes') && !searchParams.has('anio')) return;
+    const nuevos = new URLSearchParams(searchParams);
+    nuevos.set('periodo', 'todos');
+    nuevos.set('anioIso', String(anioIsoEfectivo));
+    nuevos.set('semana', String(semanaEfectiva));
+    nuevos.delete('mes');
+    nuevos.delete('anio');
+    setSearchParams(nuevos, { replace: true });
+  }, [periodo, verEliminados, anioIsoParam, semanaParam, anioIsoEfectivo, semanaEfectiva, searchParams, setSearchParams]);
 
   const handleCargarMas = () => {
     if (cargandoMas || page >= totalPages) return;
@@ -628,6 +805,73 @@ export function InspeccionesPage() {
     };
   }, [resumenCola.pendientes, resumenCola.erroresReintentables, cargarRegistros]);
 
+  // Línea activa y filtrado de terminales/departamentos por línea para roles administrativos
+  const lineaActivaId = useMemo(() => {
+    if (lineaParam && lineas.some((l) => l.id === lineaParam)) return lineaParam;
+    if (deptoAuditor?.lineasAsociadas && deptoAuditor.lineasAsociadas.length > 0) {
+      return deptoAuditor.lineasAsociadas[0].lineaId;
+    }
+    const bota = lineas.find((l) => l.codigo.trim().toUpperCase() === 'BOTA');
+    return bota?.id ?? lineas[0]?.id ?? null;
+  }, [lineaParam, lineas, deptoAuditor]);
+
+  const departamentosFiltradosPorLinea = useMemo(() => {
+    if (!lineaActivaId) return departamentos;
+    return departamentos.filter((d) =>
+      (d.lineasAsociadas || []).some((la) => la.lineaId === lineaActivaId),
+    );
+  }, [departamentos, lineaActivaId]);
+
+  const terminalesFiltradasPorLinea = useMemo(() => {
+    if (!lineaActivaId) return terminalesActivas;
+    const idsSet = new Set(departamentosFiltradosPorLinea.map((d) => d.id));
+    if (idsSet.size === 0) return [];
+    return terminalesActivas.filter(
+      (t) =>
+        idsSet.has(t.departamentoPrincipalId) ||
+        t.departamentosIds.some((id) => idsSet.has(id)),
+    );
+  }, [terminalesActivas, departamentosFiltradosPorLinea, lineaActivaId]);
+
+  const handleLineaChange = (nuevoLineaId: number) => {
+    if (!puedeCambiarDepto || esInspector) return;
+    const deptosLinea = departamentos.filter((d) =>
+      (d.lineasAsociadas || []).some((la) => la.lineaId === nuevoLineaId),
+    );
+    const idsSet = new Set(deptosLinea.map((d) => d.id));
+    const termsLinea = terminalesActivas.filter(
+      (t) =>
+        idsSet.has(t.departamentoPrincipalId) ||
+        t.departamentosIds.some((id) => idsSet.has(id)),
+    );
+
+    const nuevos = new URLSearchParams(searchParams);
+    nuevos.set('lineaId', String(nuevoLineaId));
+
+    if (termsLinea.length > 0) {
+      const elegida =
+        termsLinea.find((t) => t.departamentos.some((d) => d.codigo === 'MONTADO')) ||
+        termsLinea[0];
+      setTerminalSeleccionada(elegida);
+      const deptoPrincipal = departamentos.find((d) => d.id === elegida.departamentoPrincipalId) || null;
+      setDeptoAuditor(deptoPrincipal);
+      nuevos.set('terminal', String(elegida.id));
+      nuevos.delete('depto');
+    } else {
+      setTerminalSeleccionada(null);
+      const primerDepto = deptosLinea[0] || null;
+      setDeptoAuditor(primerDepto);
+      nuevos.delete('terminal');
+      if (primerDepto) {
+        nuevos.set('depto', String(primerDepto.id));
+      } else {
+        nuevos.delete('depto');
+      }
+    }
+
+    setSearchParams(nuevos, { replace: true });
+  };
+
   // Manejadores de Filtros en URL
   const actualizarParametro = (clave: string, valor: string | null) => {
     const nuevos = new URLSearchParams(searchParams);
@@ -642,13 +886,14 @@ export function InspeccionesPage() {
   const handlePeriodoChange = (nuevoPeriodo: 'hoy' | 'ultimos' | 'todos') => {
     const nuevos = new URLSearchParams(searchParams);
     nuevos.set('periodo', nuevoPeriodo);
+    nuevos.delete('mes');
+    nuevos.delete('anio');
     if (nuevoPeriodo === 'todos') {
-      const fechaActual = new Date();
-      nuevos.set('mes', (fechaActual.getMonth() + 1).toString());
-      nuevos.set('anio', fechaActual.getFullYear().toString());
+      nuevos.set('anioIso', String(semanaDefaultCalidad.anioIso));
+      nuevos.set('semana', String(semanaDefaultCalidad.semana));
     } else {
-      nuevos.delete('mes');
-      nuevos.delete('anio');
+      nuevos.delete('anioIso');
+      nuevos.delete('semana');
     }
     setSearchParams(nuevos, { replace: true });
   };
@@ -935,43 +1180,56 @@ export function InspeccionesPage() {
             </div>
           )}
 
-          {/* Encabezado Principal: Nombre de Departamento / Estación en Grande y Botón de Captura */}
-          <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-border/80">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
-                {puedeCambiarDepto && !esInspector && terminalSeleccionada
-                  ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
-                  : terminalEstado === 'vinculada' && terminal
-                  ? terminal.lugarDeteccion || terminal.departamentoNombre
-                  : terminalSeleccionada
-                  ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
-                  : deptoAuditor?.nombre || 'Inspección de Calidad'}
-              </h1>
-              {(() => {
-                const deptosEstacion =
-                  puedeCambiarDepto && !esInspector && terminalSeleccionada
-                    ? terminalSeleccionada.departamentos
-                    : terminalEstado === 'vinculada' && terminal?.departamentos
-                    ? terminal.departamentos
-                    : terminalSeleccionada?.departamentos;
-                if (!deptosEstacion || deptosEstacion.length <= 1) return null;
-                return (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {deptosEstacion.map((d) => (
-                      <span
-                        key={'departamentoId' in d ? d.departamentoId : d.id}
-                        className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-brand-primary/10 text-brand-primary border border-brand-primary/20"
-                      >
-                        {d.nombre}
-                      </span>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
+          {/* Encabezado Principal: Nombre de Departamento / Estación + pestañas de Línea para roles administrativos */}
+          {(() => {
+            const tituloEstacion =
+              puedeCambiarDepto && !esInspector && terminalSeleccionada
+                ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
+                : terminalEstado === 'vinculada' && terminal
+                ? terminal.lugarDeteccion || terminal.departamentoNombre
+                : terminalSeleccionada
+                ? terminalSeleccionada.lugarDeteccion || terminalSeleccionada.nombre
+                : deptoAuditor?.nombre || 'Inspección de Calidad';
 
-            <div className="flex items-center gap-2">
-              {puedeCapturar ? (
+            const deptosEstacion =
+              puedeCambiarDepto && !esInspector && terminalSeleccionada
+                ? terminalSeleccionada.departamentos
+                : terminalEstado === 'vinculada' && terminal?.departamentos
+                ? terminal.departamentos
+                : terminalSeleccionada?.departamentos;
+
+            const badgesEstacion =
+              deptosEstacion && deptosEstacion.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {deptosEstacion.map((d) => (
+                    <span
+                      key={'departamentoId' in d ? d.departamentoId : d.id}
+                      className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-brand-primary/10 text-brand-primary border border-brand-primary/20"
+                    >
+                      {d.nombre}
+                    </span>
+                  ))}
+                </div>
+              ) : undefined;
+
+            const accionDerecha = puedeCapturar ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={terminalEstado !== 'vinculada'}
+                  onClick={() => setModalResumenSemanalAbierto(true)}
+                  className="h-9 px-3 font-bold text-xs gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-50 touch-manipulation cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  title={
+                    terminalEstado !== 'vinculada'
+                      ? 'Vincule la estación de trabajo física para consultar el resumen semanal'
+                      : 'Consultar resumen semanal de defectos'
+                  }
+                >
+                  <Icon name="bar_chart" size="17px" />
+                  <span>Resumen semanal</span>
+                </Button>
                 <Button
                   type="button"
                   variant="primary"
@@ -988,13 +1246,39 @@ export function InspeccionesPage() {
                   <Icon name="add" size="18px" />
                   <span>Capturar Defecto</span>
                 </Button>
-              ) : (
-                <div className="px-3 py-1.5 bg-app-surface-muted text-text-muted rounded-lg text-xs font-semibold uppercase tracking-wider border border-border">
-                  Modo Consulta
+              </div>
+            ) : (
+              <div className="px-3 py-1.5 bg-app-surface-muted text-text-muted rounded-lg text-xs font-semibold uppercase tracking-wider border border-border">
+                Modo Consulta
+              </div>
+            );
+
+            if (puedeCambiarDepto && !esInspector && lineas.length > 0) {
+              return (
+                <ModuloLineaLayoutHeader
+                  titulo={tituloEstacion}
+                  badges={badgesEstacion}
+                  derecha={accionDerecha}
+                  lineas={lineas}
+                  lineaActivaId={lineaActivaId}
+                  onSeleccionarLinea={handleLineaChange}
+                  tabsArriba
+                />
+              );
+            }
+
+            return (
+              <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-border/80">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 uppercase">
+                    {tituloEstacion}
+                  </h1>
+                  {badgesEstacion}
                 </div>
-              )}
-            </div>
-          </div>
+                <div className="flex items-center gap-2">{accionDerecha}</div>
+              </div>
+            );
+          })()}
 
       {/* TABLA PRINCIPAL DE INSPECCIONES */}
       <InspeccionesTabla
@@ -1088,13 +1372,24 @@ export function InspeccionesPage() {
                     <button
                       type="button"
                       onClick={() => handlePeriodoChange('hoy')}
-                      className={`px-1.5 sm:px-2 py-0.5 text-2xs sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 text-2xs sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                         periodo === 'hoy'
                           ? 'bg-marca-primario text-white'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      Hoy
+                      <span>Hoy</span>
+                      {conteoHoy !== null && (
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[18px] h-[16px] px-1 rounded-full text-[10px] font-bold leading-none tabular-nums ${
+                            periodo === 'hoy'
+                              ? 'bg-white/25 text-white'
+                              : 'bg-slate-200/90 text-slate-700'
+                          }`}
+                        >
+                          {conteoHoy.toLocaleString('es-MX')}
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -1109,31 +1404,56 @@ export function InspeccionesPage() {
                     </button>
                   </div>
 
-                  {/* Selectores de Mes y Año si el período es 'todos' (Histórico) */}
+                  {/* Selectores de Año y Semana de Calidad (Miércoles a Martes) en Histórico */}
                   {periodo === 'todos' && (
                     <div className="flex items-center gap-1 shrink-0 animate-in fade-in duration-150">
                       <select
-                        value={mesParam}
-                        onChange={(e) => actualizarParametro('mes', e.target.value || null)}
-                        className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer w-20 sm:w-24 shrink-0"
-                        title="Filtrar por mes"
+                        value={anioIsoEfectivo}
+                        onChange={(e) => {
+                          const nuevoAnio = Number(e.target.value);
+                          const sems = generarTodasLasSemanasDeAnio(nuevoAnio, semanaActualCalidad);
+                          const semPorDefecto =
+                            nuevoAnio === semanaDefaultCalidad.anioIso
+                              ? semanaDefaultCalidad.semana
+                              : sems[0]?.semana ?? 1;
+                          const nuevos = new URLSearchParams(searchParams);
+                          nuevos.set('periodo', 'todos');
+                          nuevos.delete('mes');
+                          nuevos.delete('anio');
+                          nuevos.set('anioIso', String(nuevoAnio));
+                          nuevos.set('semana', String(semPorDefecto));
+                          setSearchParams(nuevos, { replace: true });
+                        }}
+                        className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer w-16 sm:w-18 shrink-0"
+                        title="Filtrar por año"
                       >
-                        {MESES.map((m) => (
-                          <option key={m.val} value={m.val}>
-                            {m.label}
+                        {aniosCalidadDisponibles.map((anio) => (
+                          <option key={anio} value={anio}>
+                            {formatearEtiquetaAnio(anio)}
                           </option>
                         ))}
                       </select>
 
                       <select
-                        value={anioParam}
-                        onChange={(e) => actualizarParametro('anio', e.target.value || null)}
-                        className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer w-16 sm:w-18 shrink-0"
-                        title="Filtrar por año"
+                        value={formatearSemanaIsoCodigo(anioIsoEfectivo, semanaEfectiva)}
+                        onChange={(e) => {
+                          const parsed = parsearSemanaIsoCodigo(e.target.value);
+                          if (parsed) {
+                            const nuevos = new URLSearchParams(searchParams);
+                            nuevos.set('periodo', 'todos');
+                            nuevos.set('anioIso', String(parsed.anioIso));
+                            nuevos.set('semana', String(parsed.semana));
+                            nuevos.delete('mes');
+                            nuevos.delete('anio');
+                            setSearchParams(nuevos, { replace: true });
+                          }
+                        }}
+                        className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer w-28 sm:w-32 shrink-0"
+                        title="Filtrar por semana de calidad (Miércoles a Martes)"
                       >
-                        {ANIOS.map((a) => (
-                          <option key={a} value={a}>
-                            {a}
+                        {semanasDelAnioSeleccionado.map((s) => (
+                          <option key={s.codigo} value={s.codigo}>
+                            {formatearEtiquetaSemana(s)}
                           </option>
                         ))}
                       </select>
@@ -1143,16 +1463,16 @@ export function InspeccionesPage() {
               )}
             </div>
 
-            {/* Lado derecho: Selector de Terminal / Estación y Papelera */}
+            {/* Lado derecho: Selector de Terminal / Estación (filtrado por línea) y Papelera */}
             <div className="flex items-center gap-1 shrink-0 flex-nowrap ml-auto">
-              {puedeCambiarDepto && terminalesActivas.length > 0 ? (
+              {puedeCambiarDepto && terminalesFiltradasPorLinea.length > 0 ? (
                 <select
                   value={terminalSeleccionada?.id.toString() || ''}
                   onChange={(e) => handleTerminalChange(Number(e.target.value))}
                   className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-bold focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer max-w-[140px] sm:max-w-[190px] shrink truncate"
                   title="Terminal de inspección"
                 >
-                  {terminalesActivas.map((t) => (
+                  {terminalesFiltradasPorLinea.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.departamentos.length === 1 && t.nombre !== t.lugarDeteccion
                         ? `${t.nombre} (${t.lugarDeteccion})`
@@ -1167,7 +1487,7 @@ export function InspeccionesPage() {
                   className="h-7.5 bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 text-2xs sm:text-xs text-slate-700 font-bold focus:outline-none focus:ring-1 focus:ring-brand-accent/50 cursor-pointer max-w-[120px] sm:max-w-[160px] shrink truncate"
                   title="Estación de inspección"
                 >
-                  {departamentos.map((d) => (
+                  {departamentosFiltradosPorLinea.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nombre}
                     </option>
@@ -1214,6 +1534,7 @@ export function InspeccionesPage() {
             }, 6000);
           }
           void cargarRegistros(1, false, { skipServerIfUnreachable: true });
+          void actualizarConteoHoy();
         }}
         departamentoAuditor={deptoAuditor}
         etapasTerminalIds={
@@ -1233,7 +1554,10 @@ export function InspeccionesPage() {
           setModalCancelarAbierto(false);
           setItemACancelar(null);
         }}
-        onSuccess={cargarRegistros}
+        onSuccess={() => {
+          void cargarRegistros();
+          void actualizarConteoHoy();
+        }}
         item={itemACancelar}
       />
 
@@ -1255,6 +1579,12 @@ export function InspeccionesPage() {
           recargarTerminal();
           cargarRegistros();
         }}
+      />
+
+      {/* MODAL DE RESUMEN SEMANAL DE TERMINAL (SOLO LECTURA) */}
+      <ResumenSemanalTerminalModal
+        isOpen={modalResumenSemanalAbierto}
+        onClose={() => setModalResumenSemanalAbierto(false)}
       />
 
       {/* MODAL DE RESPALDO Y CONTINGENCIA OFFLINE (.mbcbak) */}
