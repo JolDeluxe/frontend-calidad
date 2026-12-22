@@ -83,6 +83,7 @@ export function CapturaDefectoForm({
       ? [departamentoAuditorId]
       : []
   );
+  const esTerminalCompartida = terminalDeptosSet.size >= 2;
   return (
     <div
       className={cn(
@@ -181,21 +182,35 @@ export function CapturaDefectoForm({
               title={
                 defectoSeleccionado
                   ? `${defectoSeleccionado.clave} — ${defectoSeleccionado.defecto}${
-                      departamentoAuditorId &&
-                      defectoSeleccionado.departamentoId &&
-                      defectoSeleccionado.departamentoId !== departamentoAuditorId
+                      (esTerminalCompartida ||
+                        (departamentoAuditorId &&
+                          defectoSeleccionado.departamentoId &&
+                          defectoSeleccionado.departamentoId !== departamentoAuditorId)) &&
+                      (defectoSeleccionado.departamento?.nombre ||
+                        defectoSeleccionado.departamento?.codigo)
                         ? ` — ${defectoSeleccionado.departamento?.nombre || defectoSeleccionado.departamento?.codigo}`
                         : ''
                     }`
                   : undefined
               }
             >
-              <span className="truncate pr-2">
-                {!loteActivo
-                  ? '-- Ingrese lote primero --'
-                  : defectoSeleccionado
-                  ? `${defectoSeleccionado.clave} — ${defectoSeleccionado.defecto}`
-                  : '-- Seleccionar defecto --'}
+              <span className="truncate pr-2 flex items-center gap-1.5 min-w-0">
+                <span className="truncate">
+                  {!loteActivo
+                    ? '-- Ingrese lote primero --'
+                    : defectoSeleccionado
+                    ? `${defectoSeleccionado.clave} — ${defectoSeleccionado.defecto}`
+                    : '-- Seleccionar defecto --'}
+                </span>
+                {loteActivo &&
+                  defectoSeleccionado &&
+                  esTerminalCompartida &&
+                  (defectoSeleccionado.departamento?.nombre ||
+                    defectoSeleccionado.departamento?.codigo) && (
+                    <span className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+                      ({defectoSeleccionado.departamento?.nombre || defectoSeleccionado.departamento?.codigo})
+                    </span>
+                  )}
               </span>
               <Icon name="arrow_drop_down" size="24px" className="shrink-0 text-text-muted" />
             </button>
@@ -254,9 +269,11 @@ export function CapturaDefectoForm({
                         if (!esDefectoCompatibleConLinea(d.lineaExclusiva, lineaActiva)) return false;
                         if (!filtroTextoDefecto.trim()) return true;
                         const q = filtroTextoDefecto.toLowerCase();
+                        const deptoTexto = (d.departamento?.nombre || d.departamento?.codigo || '').toLowerCase();
                         return (
                           String(d.clave).includes(q) ||
-                          d.defecto.toLowerCase().includes(q)
+                          d.defecto.toLowerCase().includes(q) ||
+                          deptoTexto.includes(q)
                         );
                       })
                       .sort((a, b) => {
@@ -298,10 +315,17 @@ export function CapturaDefectoForm({
                                 <DefectoLineaExclusivaBadge lineaExclusiva={d.lineaExclusiva} compact />
                               </div>
 
-                              {/* Columna / punto fijo a la derecha para el departamento cuando es externo */}
-                              <div className="shrink-0 w-24 text-right">
-                                {esDeptoExterno && nombreDepto ? (
-                                  <span className="text-[11px] font-bold text-slate-950 dark:text-slate-100 truncate block">
+                              {/* Columna fija a la derecha: siempre visible si la terminal es compartida o el defecto es externo */}
+                              <div className="shrink-0 w-28 sm:w-32 text-right">
+                                {nombreDepto && (esDeptoExterno || esTerminalCompartida) ? (
+                                  <span
+                                    className={`text-[10px] uppercase truncate block ${
+                                      esDeptoExterno
+                                        ? 'font-bold text-slate-950 dark:text-slate-100'
+                                        : 'font-semibold text-slate-500 dark:text-slate-400'
+                                    }`}
+                                    title={nombreDepto}
+                                  >
                                     {nombreDepto}
                                   </span>
                                 ) : (
