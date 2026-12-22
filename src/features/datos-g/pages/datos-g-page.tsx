@@ -162,23 +162,24 @@ export function DatosGPage() {
   const mostrarBotonCaptura = capacidades.puedeCapturarProduccion;
 
   const ultimaConcluida = contexto?.semanaObjetivoDefault;
+  const semanaMaximaNavegable = data.semanaEnCursoPlanta ?? ultimaConcluida;
 
   const aniosSelector = (
     contexto?.aniosDisponibles?.length
       ? contexto.aniosDisponibles
       : [semanaObjetivo.anioIso]
-  ).filter((y) => !ultimaConcluida || y <= ultimaConcluida.anioIso);
+  ).filter((y) => !semanaMaximaNavegable || y <= semanaMaximaNavegable.anioIso);
 
-  const maxSemanaPermitidaAnio = ultimaConcluida
-    ? semanaObjetivo.anioIso < ultimaConcluida.anioIso
+  const maxSemanaPermitidaAnio = semanaMaximaNavegable
+    ? semanaObjetivo.anioIso < semanaMaximaNavegable.anioIso
       ? semanaObjetivo.maxSemanasAnio
-      : semanaObjetivo.anioIso === ultimaConcluida.anioIso
-      ? ultimaConcluida.semanaIso
+      : semanaObjetivo.anioIso === semanaMaximaNavegable.anioIso
+      ? semanaMaximaNavegable.semanaIso
       : 0
     : semanaObjetivo.maxSemanasAnio;
 
   const puedeAvanzarSemana =
-    !ultimaConcluida || semanaObjetivo.yearWeek < ultimaConcluida.yearWeek;
+    !semanaMaximaNavegable || semanaObjetivo.yearWeek < semanaMaximaNavegable.yearWeek;
 
   const lineasTabs = data.lineasDisponibles?.length
     ? data.lineasDisponibles
